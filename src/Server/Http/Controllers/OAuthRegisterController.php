@@ -13,6 +13,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Laravel\Mcp\Server\Registrar;
+use Laravel\Passport\Passport;
 use Throwable;
 
 class OAuthRegisterController
@@ -79,6 +80,12 @@ class OAuthRegisterController
         );
 
         try {
+            $attributes = $this->statelessClientAttributes($clients, $validated);
+
+            if ($attributes !== null) {
+                return $this->registerStatelessClient($clients, $validated, $attributes);
+            }
+
             $client = $clients->createAuthorizationCodeGrantClient(
                 name: $this->resolveClientName($validated),
                 redirectUris: $validated['redirect_uris'],
@@ -107,6 +114,67 @@ class OAuthRegisterController
             'token_endpoint_auth_method' => 'none',
             ...$metadata,
         ], 201);
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     * @return array<string, mixed>|null
+     */
+    protected function statelessClientAttributes(mixed $clients, array $validated): ?array
+    {
+        if (! method_exists($clients, 'createStatelessAuthorizationCodeGrantClient')
+            || ! class_exists(Passport::class)
+            || ! Passport::$clientUuids) {
+            return null;
+        }
+
+        $client = $this->passportClient();
+        $columns = array_column($client->getConnection()->getSchemaBuilder()->getColumns($client->getTable()), null, 'name');
+
+        if (! isset($columns['grant_types']) || $this->hasDefaultClientScopes($client, $columns['scopes']['default'] ?? null)) {
+            return null;
+        }
+
+        return array_filter(Arr::only($validated, array_intersect(['logo_uri', 'client_uri'], array_keys($columns))));
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     * @param  array<string, mixed>  $attributes
+     */
+    protected function registerStatelessClient(mixed $clients, array $validated, array $attributes): JsonResponse
+    {
+        return response()->json([
+            'client_id' => (string) $clients->createStatelessAuthorizationCodeGrantClient(
+                $this->resolveClientName($validated),
+                $validated['redirect_uris'],
+                $attributes,
+            ),
+            'grant_types' => ['authorization_code', 'refresh_token'],
+            'response_types' => ['code'],
+            'redirect_uris' => array_values($validated['redirect_uris']),
+            'scope' => Registrar::OAUTH_SCOPE,
+            'token_endpoint_auth_method' => 'none',
+            ...array_filter($this->passportClient()->forceFill($attributes)->only(array_keys($attributes))),
+        ], 201);
+    }
+
+    protected function hasDefaultClientScopes(Model $client, mixed $default): bool
+    {
+        if (($client->getAttributes()['scopes'] ?? null) !== null) {
+            return true;
+        }
+
+        if (! is_string($default)) {
+            return false;
+        }
+
+        return ! in_array(strtolower(Str::before(trim($default, " \t\n\r()"), '::')), ['', 'null'], true);
+    }
+
+    protected function passportClient(): mixed
+    {
+        return class_exists(Passport::class) ? Passport::client() : null;
     }
 
     protected function grantMcpScope(mixed $client): void
