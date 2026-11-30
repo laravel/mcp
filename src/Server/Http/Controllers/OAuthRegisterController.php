@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Laravel\Mcp\Server\Registrar;
 use Laravel\Passport\Passport;
+use ReflectionMethod;
 use Throwable;
 
 class OAuthRegisterController
@@ -67,6 +68,7 @@ class OAuthRegisterController
         }
 
         $validated = $validator->validated();
+        $validated['redirect_uris'] = array_values($validated['redirect_uris']);
 
         if (class_exists('Laravel\Passport\ClientRepository') === false) {
             return response()->json([
@@ -122,7 +124,9 @@ class OAuthRegisterController
      */
     protected function statelessClientAttributes(mixed $clients, array $validated): ?array
     {
-        if (! method_exists($clients, 'createStatelessAuthorizationCodeGrantClient')
+        if (! config('mcp.stateless_clients', true)
+            || ! method_exists($clients, 'createStatelessAuthorizationCodeGrantClient')
+            || (new ReflectionMethod($clients, 'createAuthorizationCodeGrantClient'))->class !== 'Laravel\Passport\ClientRepository'
             || ! class_exists(Passport::class)
             || ! Passport::$clientUuids) {
             return null;
@@ -152,7 +156,7 @@ class OAuthRegisterController
             ),
             'grant_types' => ['authorization_code', 'refresh_token'],
             'response_types' => ['code'],
-            'redirect_uris' => array_values($validated['redirect_uris']),
+            'redirect_uris' => $validated['redirect_uris'],
             'scope' => Registrar::OAUTH_SCOPE,
             'token_endpoint_auth_method' => 'none',
             ...array_filter($this->passportClient()->forceFill($attributes)->only(array_keys($attributes))),

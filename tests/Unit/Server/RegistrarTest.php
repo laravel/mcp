@@ -1296,14 +1296,28 @@ it('returns stateless client metadata transformed by a custom client model', fun
     expect($repository->calls[0]['attributes'])->toBe(['logo_uri' => 'https://example.com/LOGO.png']);
 });
 
-it('returns stateless redirect uris as a list', function (): void {
+it('returns stateless redirect uris sent as an object as a list', function (): void {
     $repository = prepareStatelessRegistration();
 
     $this->postJson('/oauth/register', [
-        'redirect_uris' => ['primary' => 'http://localhost:3000/callback'],
-    ])->assertCreated()->assertJsonPath('redirect_uris', ['http://localhost:3000/callback']);
+        'redirect_uris' => ['primary' => 'https://example.com/callback'],
+    ])->assertCreated()->assertJsonPath('redirect_uris', ['https://example.com/callback']);
 
-    expect($repository->calls[0]['redirect_uris'])->toBe(['primary' => 'http://localhost:3000/callback']);
+    expect($repository->calls[0])
+        ->name->toBe('example.com')
+        ->redirect_uris->toBe(['https://example.com/callback']);
+});
+
+it('stores redirect uris sent as an object as a list', function (): void {
+    $repository = prepareOauthRegistration();
+
+    $this->postJson('/oauth/register', [
+        'redirect_uris' => ['primary' => 'https://example.com/callback'],
+    ])->assertCreated()->assertJsonPath('redirect_uris', ['https://example.com/callback']);
+
+    expect($repository->client)
+        ->name->toBe('example.com')
+        ->redirect_uris->toBe(['https://example.com/callback']);
 });
 
 it('uses stateless clients when the scopes column has no default', function (): void {
@@ -1351,7 +1365,47 @@ it('falls back to stored clients when passport clients do not use uuids', functi
     expect($repository->calls)->toBe([]);
 });
 
+it('falls back to stored clients when stateless clients are disabled', function (): void {
+    $repository = prepareStatelessRegistration();
+    config()->set('mcp.stateless_clients', false);
+
+    $this->postJson('/oauth/register', [
+        'redirect_uris' => ['http://localhost:3000/callback'],
+    ])->assertCreated()->assertJsonPath('client_id', 'test-client-id');
+
+    expect($repository->calls)->toBe([]);
+});
+
+it('falls back to stored clients when the client repository customizes client creation', function (): void {
+    prepareStatelessRegistration();
+    $repository = new class extends ClientRepository
+    {
+        public bool $statelessCalled = false;
+
+        public function createStatelessAuthorizationCodeGrantClient(string $name, array $redirectUris, array $attributes = []): string
+        {
+            $this->statelessCalled = true;
+
+            return 'sc_1';
+        }
+
+        public function createAuthorizationCodeGrantClient(string $name, array $redirectUris, bool $confidential = true, $user = null, bool $enableDeviceFlow = false): stdClass
+        {
+            return (object) ['id' => 'custom-client-id', 'grant_types' => ['authorization_code'], 'redirect_uris' => $redirectUris];
+        }
+    };
+    app()->instance(ClientRepository::class, $repository);
+
+    $this->postJson('/oauth/register', [
+        'redirect_uris' => ['http://localhost:3000/callback'],
+    ])->assertCreated()->assertJsonPath('client_id', 'custom-client-id');
+
+    expect($repository->statelessCalled)->toBeFalse();
+});
+
 it('detects database scope defaults across drivers', function (string $default, bool $expected): void {
+    ensureMockClientRepository();
+
     $controller = new class extends OAuthRegisterController
     {
         public function hasDefault(string $default): bool
