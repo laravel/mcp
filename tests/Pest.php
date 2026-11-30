@@ -71,6 +71,7 @@ function mcpHeaders(array $message): array
     $name = match ($message['method']) {
         'tools/call', 'prompts/get' => $params['name'] ?? null,
         'resources/read' => $params['uri'] ?? null,
+        'tasks/get', 'tasks/update', 'tasks/cancel' => $params['taskId'] ?? null,
         default => null,
     };
 
