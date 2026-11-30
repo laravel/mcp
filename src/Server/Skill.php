@@ -11,11 +11,13 @@ use Illuminate\Support\Facades\Validator;
 use InvalidArgumentException;
 use Laravel\Mcp\Server\Attributes\Uri;
 use Laravel\Mcp\Server\Concerns\ReadsAttributes;
+use Laravel\Mcp\Server\Skills\InlineSkill;
 use Laravel\Mcp\Server\Skills\SkillResource;
 use RecursiveCallbackFilterIterator;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
+use Stringable;
 use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
 use Throwable;
@@ -30,6 +32,16 @@ abstract class Skill implements Arrayable
     public const MAX_FILES = 512;
 
     public const MAX_SIZE = 16_777_216;
+
+    /**
+     * Create a skill from its contents instead of a folder.
+     *
+     * @param  array<string, Stringable|string>  $files
+     */
+    public static function make(string $name, Stringable|string $description, Stringable|string $instructions, array $files = []): InlineSkill
+    {
+        return new InlineSkill($name, $description, $instructions, $files);
+    }
 
     abstract public function path(): string;
 

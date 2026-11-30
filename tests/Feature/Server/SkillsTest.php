@@ -8,7 +8,6 @@ use Laravel\Mcp\Server;
 use Laravel\Mcp\Server\Attributes\Uri;
 use Laravel\Mcp\Server\Skill;
 use Laravel\Mcp\Server\Skills\DirectorySkill;
-use Laravel\Mcp\Server\Skills\InlineSkill;
 use Tests\Fixtures\ArrayTransport;
 use Tests\Fixtures\ExampleServer;
 use Tests\Fixtures\HouseStyleSkill;
@@ -366,7 +365,7 @@ it('serves inline skills registered at boot', function (): void {
     {
         protected function boot(): void
         {
-            $this->skills = [new InlineSkill(
+            $this->skills = [Skill::make(
                 name: 'deploy',
                 description: 'Deploy the app: staging, then production.',
                 instructions: '# Deploy',
@@ -396,11 +395,11 @@ it('serves inline skills registered at boot', function (): void {
 });
 
 it('validates inline skill names', function (): void {
-    (new InlineSkill('Bad Name', 'A demo skill.', '# Demo'))->frontmatter();
+    Skill::make('Bad Name', 'A demo skill.', '# Demo')->frontmatter();
 })->throws(InvalidArgumentException::class, 'The name field format is invalid.');
 
 it('refuses inline skills over the file count limit', function (): void {
     $files = array_fill_keys(array_map(fn (int $i): string => "file-{$i}.md", range(1, Skill::MAX_FILES)), 'x');
 
-    (new InlineSkill('demo', 'A demo skill.', '# Demo', $files))->files();
+    Skill::make('demo', 'A demo skill.', '# Demo', $files)->files();
 })->throws(InvalidArgumentException::class, 'must not contain more than 512 files or 16 MiB');
