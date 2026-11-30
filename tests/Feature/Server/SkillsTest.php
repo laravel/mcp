@@ -8,13 +8,13 @@ use Laravel\Mcp\Server;
 use Laravel\Mcp\Server\Attributes\Uri;
 use Laravel\Mcp\Server\Skill;
 use Laravel\Mcp\Server\Skills\DirectorySkill;
+use Laravel\Mcp\Server\Skills\InlineSkill;
 use Tests\Fixtures\ArrayTransport;
 use Tests\Fixtures\ExampleServer;
 use Tests\Fixtures\HouseStyleSkill;
 use Tests\Fixtures\LastLogLineResource;
 use Tests\Fixtures\ReleaseChecklistSkill;
 use Tests\Fixtures\SkillsServer;
-use Tests\Fixtures\StoredSkill;
 use Tests\Fixtures\TeamReleaseChecklistSkill;
 
 function skillRequest(Server $server, ArrayTransport $transport, string $method, array $params = []): array
@@ -361,24 +361,26 @@ it('skips dot directories', function (): void {
     expect($skill->files())->toBe(['SKILL.md']);
 });
 
-it('serves skills registered at boot from any source', function (): void {
-    $skillMd = "---\nname: deploy\ndescription: Deploy the app.\n---\n\n# Deploy\n";
-
+it('serves inline skills registered at boot', function (): void {
     $server = new class($this->transport) extends ExampleServer
     {
         protected function boot(): void
         {
-            $this->skills = [new StoredSkill([
-                'SKILL.md' => "---\nname: deploy\ndescription: Deploy the app.\n---\n\n# Deploy\n",
-                'references/steps.md' => "1. Ship it.\n",
-            ])];
+            $this->skills = [new InlineSkill(
+                name: 'deploy',
+                description: 'Deploy the app: staging, then production.',
+                instructions: '# Deploy',
+                files: ['references/steps.md' => "1. Ship it.\n"],
+            )];
         }
     };
     $server->start();
 
+    $skillMd = "---\nname: deploy\ndescription: 'Deploy the app: staging, then production.'\n---\n\n# Deploy\n";
+
     $entry = [
         'uri' => 'skill://deploy/SKILL.md',
-        'frontmatter' => ['name' => 'deploy', 'description' => 'Deploy the app.'],
+        'frontmatter' => ['name' => 'deploy', 'description' => 'Deploy the app: staging, then production.'],
         'resources' => [
             ['uri' => 'skill://deploy/SKILL.md', 'digest' => 'sha256:'.hash('sha256', $skillMd), 'size' => strlen($skillMd)],
             ['uri' => 'skill://deploy/references/steps.md', 'digest' => 'sha256:'.hash('sha256', "1. Ship it.\n"), 'size' => 12],
@@ -388,9 +390,11 @@ it('serves skills registered at boot from any source', function (): void {
     expect(skillRequest($server, $this->transport, 'server/discover')['result']['capabilities']['extensions'])->toHaveKey('io.modelcontextprotocol/skills')
         ->and(skillRequest($server, $this->transport, 'skills/list')['result']['skills'])->toBe([$entry])
         ->and(skillRequest($server, $this->transport, 'skills/get', ['uri' => 'skill://deploy/SKILL.md'])['result']['skill'])->toBe($entry)
-        ->and(skillRequest($server, $this->transport, 'resources/read', ['uri' => 'skill://deploy/references/steps.md'])['result']['contents'][0]['text'])->toBe("1. Ship it.\n");
+        ->and(skillRequest($server, $this->transport, 'resources/read', ['uri' => 'skill://deploy/SKILL.md'])['result']['contents'][0]['text'])->toBe($skillMd)
+        ->and(skillRequest($server, $this->transport, 'resources/read', ['uri' => 'skill://deploy/references/steps.md'])['result']['contents'][0]['text'])->toBe("1. Ship it.\n")
+        ->and(skillRequest($server, $this->transport, 'resources/read', ['uri' => 'skill://deploy/missing.md'])['error']['code'])->toBe(-32602);
 });
 
-it('requires a path or a custom source', function (): void {
-    (new class extends Skill {})->files();
-})->throws(LogicException::class, 'must define path() or override files() and read()');
+it('validates inline skill names', function (): void {
+    (new InlineSkill('Bad Name', 'A demo skill.', '# Demo'))->frontmatter();
+})->throws(InvalidArgumentException::class, 'The name field format is invalid.');

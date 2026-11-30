@@ -12,7 +12,6 @@ use InvalidArgumentException;
 use Laravel\Mcp\Server\Attributes\Uri;
 use Laravel\Mcp\Server\Concerns\ReadsAttributes;
 use Laravel\Mcp\Server\Skills\SkillResource;
-use LogicException;
 use RecursiveCallbackFilterIterator;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -32,17 +31,11 @@ abstract class Skill implements Arrayable
 
     public const MAX_SIZE = 16_777_216;
 
-    /**
-     * The skill folder. Return null and override files() and read() to serve the skill from elsewhere.
-     */
-    public function path(): ?string
-    {
-        return null;
-    }
+    abstract public function path(): string;
 
     public function directory(): string
     {
-        $path = rtrim($this->path() ?? throw new LogicException('The skill ['.static::class.'] must define path() or override files() and read().'), '/\\');
+        $path = rtrim($this->path(), '/\\');
 
         if (str_starts_with($path, '/') || preg_match('~\A[a-z]:[\\\\/]~i', $path) === 1) {
             return $path;
@@ -208,7 +201,7 @@ abstract class Skill implements Arrayable
             throw $this->invalidFrontmatter(implode(' ', $validator->errors()->all()));
         }
 
-        if ($this->path() !== null && $frontmatter['name'] !== basename($this->directory())) {
+        if ($frontmatter['name'] !== basename($this->directory())) {
             throw new InvalidArgumentException("The skill name [{$frontmatter['name']}] must match its directory [{$this->directory()}].");
         }
 
@@ -262,7 +255,7 @@ abstract class Skill implements Arrayable
     protected function invalidFrontmatter(string $reason, ?Throwable $previous = null): InvalidArgumentException
     {
         return new InvalidArgumentException(
-            'The skill ['.($this->path() === null ? static::class : $this->directory())."] has an invalid SKILL.md frontmatter: {$reason}",
+            "The skill [{$this->directory()}] has an invalid SKILL.md frontmatter: {$reason}",
             previous: $previous,
         );
     }
