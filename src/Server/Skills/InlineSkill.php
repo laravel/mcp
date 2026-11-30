@@ -30,7 +30,13 @@ class InlineSkill extends Skill
 
     public function files(): array
     {
-        $files = array_map(strval(...), array_keys($this->contents()));
+        $contents = $this->contents();
+
+        if (count($contents) > self::MAX_FILES || array_sum(array_map(strlen(...), $contents)) > self::MAX_SIZE) {
+            throw new InvalidArgumentException(sprintf('The skill [%s] must not contain more than %d files or %d MiB.', $this->name, self::MAX_FILES, self::MAX_SIZE / 1_048_576));
+        }
+
+        $files = array_map(strval(...), array_keys($contents));
 
         sort($files);
 

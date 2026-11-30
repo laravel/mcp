@@ -398,3 +398,9 @@ it('serves inline skills registered at boot', function (): void {
 it('validates inline skill names', function (): void {
     (new InlineSkill('Bad Name', 'A demo skill.', '# Demo'))->frontmatter();
 })->throws(InvalidArgumentException::class, 'The name field format is invalid.');
+
+it('refuses inline skills over the file count limit', function (): void {
+    $files = array_fill_keys(array_map(fn (int $i): string => "file-{$i}.md", range(1, Skill::MAX_FILES)), 'x');
+
+    (new InlineSkill('demo', 'A demo skill.', '# Demo', $files))->files();
+})->throws(InvalidArgumentException::class, 'must not contain more than 512 files or 16 MiB');
