@@ -104,7 +104,9 @@ class StdioTransport implements Transport
 
     protected function readNextLine(Process $process): string
     {
-        $process->setIdleTimeout($this->timeoutSeconds);
+        // The idle timeout counts from the last output Symfony read, not from the request. The overall
+        // timeout counts from the process start, so point that at this read's deadline instead.
+        $process->setTimeout($this->timeoutSeconds > 0 ? microtime(true) - $process->getStartTime() + $this->timeoutSeconds : null);
 
         try {
             $found = $process->waitUntil($this->bufferUntilNewline(...));
