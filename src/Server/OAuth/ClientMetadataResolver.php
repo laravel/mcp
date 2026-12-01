@@ -1,0 +1,200 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Laravel\Mcp\Server\OAuth;
+
+use GuzzleHttp\Exception\TransferException;
+use GuzzleHttp\Psr7\Exception\MalformedUriException;
+use Illuminate\Container\Container;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Response;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
+use Laravel\Mcp\Client\Exceptions\OAuthException;
+use Laravel\Mcp\Client\OAuth\AuthServerDiscovery;
+use Laravel\Mcp\Client\OAuth\Concerns\InteractsWithOAuthEndpoints;
+use Laravel\Mcp\Server\Http\Controllers\OAuthRegisterController;
+use Laravel\Mcp\Server\Registrar;
+use Laravel\Passport\Passport;
+
+class ClientMetadataResolver
+{
+    use InteractsWithOAuthEndpoints;
+
+    public function __construct(protected OAuthRegisterController $registration)
+    {
+        $this->maxOAuthResponseSize = 5120;
+    }
+
+    public function __invoke(string $id, ?Model $stored): ?Model
+    {
+        if (! class_exists(Passport::class) || ! $this->isMetadataUrl($id) || (! $stored instanceof Model && ! $this->canStoreClients())) {
+            return null;
+        }
+
+        $metadata = $this->metadata($id);
+        $metadata = $metadata === null ? null : $this->permitted($metadata);
+
+        if ($metadata === null) {
+            return null;
+        }
+
+        $attributes = [
+            'name' => $metadata['client_name'],
+            'redirect_uris' => array_values($metadata['redirect_uris']),
+            'client_uri' => $metadata['client_uri'] ?? null,
+        ];
+
+        if (! $stored instanceof Model) {
+            return Passport::client()->forceFill([...$attributes, 'scopes' => [Registrar::OAUTH_SCOPE]]);
+        }
+
+        $columns = $stored->getConnection()->getSchemaBuilder()->getColumnListing($stored->getTable());
+
+        $stored->forceFill(Arr::only($attributes, $columns));
+
+        if ($stored->isDirty()) {
+            $stored->save();
+        }
+
+        return $stored;
+    }
+
+    public function canStoreClients(): bool
+    {
+        if (! class_exists(Passport::class)) {
+            return false;
+        }
+
+        $client = Passport::client();
+
+        return in_array('grant_types', $client->getConnection()->getSchemaBuilder()->getColumnListing($client->getTable()), true);
+    }
+
+    protected function isMetadataUrl(string $id): bool
+    {
+        if (! str_starts_with($id, 'https://') || ! Str::isUrl($id, ['https'])) {
+            return false;
+        }
+
+        $parts = parse_url($id);
+
+        if (! is_array($parts) || isset($parts['user']) || isset($parts['fragment']) || $this->isOwnHost($parts['host'] ?? '')) {
+            return false;
+        }
+
+        $segments = array_map(rawurldecode(...), explode('/', $parts['path'] ?? ''));
+
+        return trim($parts['path'] ?? '', '/') !== '' && array_intersect($segments, ['.', '..']) === [];
+    }
+
+    protected function isOwnHost(string $host): bool
+    {
+        return in_array(strtolower($host), [
+            parse_url(url('/'), PHP_URL_HOST),
+            parse_url((string) config('mcp.authorization_server'), PHP_URL_HOST),
+        ], true);
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    protected function metadata(string $url): ?array
+    {
+        $key = 'mcp:client-metadata:'.hash('sha256', $url);
+        $cached = Cache::get($key);
+        $cached = is_array($cached) ? $cached : null;
+
+        if ($cached !== null && $cached['expires_at'] > now()->getTimestamp()) {
+            return $cached['metadata'];
+        }
+
+        try {
+            $discovery = Container::getInstance()->make(AuthServerDiscovery::class);
+            $discovery->requirePublic($url);
+
+            $response = $discovery->pin($this->oAuthRequest())
+                ->withHeaders(array_filter(['If-None-Match' => $cached['etag'] ?? null]))
+                ->get($url);
+        } catch (ConnectionException|TransferException|MalformedUriException|OAuthException) {
+            return $cached['metadata'] ?? null;
+        }
+
+        if ($response->serverError() || $response->status() === 429) {
+            return $cached['metadata'] ?? null;
+        }
+
+        $metadata = $response->status() === 304 && $cached !== null
+            ? $cached['metadata']
+            : $this->validate($url, $response);
+
+        if ($metadata === null) {
+            Cache::forget($key);
+
+            return null;
+        }
+
+        Cache::put($key, [
+            'metadata' => $metadata,
+            'etag' => $response->header('ETag') ?: ($response->status() === 304 ? ($cached['etag'] ?? null) : null),
+            'expires_at' => now()->getTimestamp() + $this->freshness($response),
+        ], now()->addDays(7));
+
+        return $metadata;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    protected function validate(string $url, Response $response): ?array
+    {
+        if ($response->status() !== 200 || strlen($response->body()) > $this->maxOAuthResponseSize) {
+            return null;
+        }
+
+        $document = $response->json();
+
+        if (! is_array($document)
+            || ($document['client_id'] ?? null) !== $url
+            || ($document['token_endpoint_auth_method'] ?? 'none') !== 'none'
+            || ! in_array('none', (array) ($document['token_endpoint_auth_methods_supported'] ?? ['none']), true)
+            || ! in_array('authorization_code', (array) ($document['grant_types'] ?? ['authorization_code']), true)
+            || ! in_array('code', (array) ($document['response_types'] ?? ['code']), true)
+            || array_key_exists('client_secret', $document)) {
+            return null;
+        }
+
+        return $this->permitted($document);
+    }
+
+    /**
+     * @param  array<string, mixed>  $document
+     * @return array<string, mixed>|null
+     */
+    protected function permitted(array $document): ?array
+    {
+        $validator = Validator::make($document, [
+            ...$this->registration->rules(),
+            'client_name' => ['required', 'string', 'max:255'],
+        ]);
+
+        return $validator->fails() ? null : Arr::except($validator->validated(), ['name']);
+    }
+
+    protected function freshness(Response $response): int
+    {
+        $cacheControl = strtolower($response->header('Cache-Control'));
+
+        if (Str::contains($cacheControl, ['no-store', 'no-cache'])) {
+            return 0;
+        }
+
+        return preg_match('/max-age=(\d+)/', $cacheControl, $matches) === 1
+            ? min((int) $matches[1], 86400)
+            : 300;
+    }
+}

@@ -1,0 +1,266 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\URL;
+use Laravel\Mcp\Client\OAuth\AuthServerDiscovery;
+use Laravel\Mcp\Server\OAuth\ClientMetadataResolver;
+use Laravel\Passport\Client;
+use Laravel\Passport\Passport;
+
+const METADATA_URL = 'https://client.example.com/oauth/metadata.json';
+
+beforeEach(function (): void {
+    if (! class_exists(Client::class)) {
+        require_once __DIR__.'/../../Fixtures/PassportClient.php';
+    }
+
+    if (! class_exists(Passport::class)) {
+        require_once __DIR__.'/../../Fixtures/PassportPassport.php';
+    }
+
+    $schema = Passport::client()->getConnection()->getSchemaBuilder();
+
+    $schema->dropIfExists('oauth_clients');
+    $schema->create('oauth_clients', function (Blueprint $table): void {
+        $table->string('id')->primary();
+        $table->string('name');
+        $table->json('redirect_uris');
+        $table->json('grant_types')->nullable();
+        $table->string('logo_uri')->nullable();
+    });
+});
+
+function metadataDocument(array $overrides = []): array
+{
+    return [
+        'client_id' => METADATA_URL,
+        'client_name' => 'Example Client',
+        'redirect_uris' => ['https://client.example.com/callback'],
+        'token_endpoint_auth_method' => 'none',
+        ...$overrides,
+    ];
+}
+
+function resolveMetadataClient(string $id = METADATA_URL, ?Client $stored = null): ?Client
+{
+    return app(ClientMetadataResolver::class)($id, $stored);
+}
+
+it('resolves an unsaved client from a metadata document', function (): void {
+    Http::fake([METADATA_URL => Http::response(metadataDocument(['logo_uri' => 'https://client.example.com/logo.png']))]);
+
+    $client = resolveMetadataClient();
+
+    expect($client)->toBeInstanceOf(Client::class)
+        ->and($client->exists)->toBeFalse()
+        ->and($client->name)->toBe('Example Client')
+        ->and($client->redirect_uris)->toBe(['https://client.example.com/callback'])
+        ->and($client->logo_uri)->toBeNull()
+        ->and($client->scopes)->toBe(['mcp:use']);
+});
+
+it('ignores identifiers that are not metadata urls', function (string $id): void {
+    Http::fake();
+
+    expect(resolveMetadataClient($id))->toBeNull();
+
+    Http::assertNothingSent();
+})->with([
+    'uuid' => ['9a3c1b0e-5a2d-4c8e-9b61-2d4f8a6e0c13'],
+    'http' => ['http://client.example.com/metadata.json'],
+    'no path' => ['https://client.example.com'],
+    'root path' => ['https://client.example.com/'],
+    'fragment' => ['https://client.example.com/metadata.json#client'],
+    'credentials' => ['https://user@client.example.com/metadata.json'],
+    'dot segment' => ['https://client.example.com/a/../metadata.json'],
+    'encoded dot segment' => ['https://client.example.com/a/%2E%2e/metadata.json'],
+    'uppercase scheme' => ['HTTPS://client.example.com/metadata.json'],
+]);
+
+it('ignores metadata urls on the application or authorization server', function (string $id): void {
+    URL::forceRootUrl('https://app.example.com');
+    config()->set('mcp.authorization_server', 'https://auth.example.com');
+    Http::fake();
+
+    expect(resolveMetadataClient($id))->toBeNull();
+
+    Http::assertNothingSent();
+})->with([
+    'application' => ['https://APP.example.com/oauth/metadata.json'],
+    'authorization server' => ['https://auth.example.com/oauth/metadata.json'],
+]);
+
+it('does not resolve unsaved clients when the clients table has no grant types column', function (): void {
+    $schema = Passport::client()->getConnection()->getSchemaBuilder();
+    $schema->table('oauth_clients', fn (Blueprint $table) => $table->dropColumn('grant_types'));
+    Http::fake();
+
+    expect(resolveMetadataClient())->toBeNull();
+
+    Http::assertNothingSent();
+});
+
+it('rechecks cached documents against the current redirect domains', function (): void {
+    Http::fake([METADATA_URL => Http::response(metadataDocument(), 200, ['Cache-Control' => 'max-age=600'])]);
+
+    expect(resolveMetadataClient())->not->toBeNull();
+
+    config()->set('mcp.redirect_domains', ['https://allowed.example.com']);
+
+    expect(resolveMetadataClient())->toBeNull();
+
+    Http::assertSentCount(1);
+});
+
+it('uses the last good document when the client is rate limited', function (): void {
+    Http::fakeSequence(METADATA_URL)
+        ->push(metadataDocument(), 200, ['Cache-Control' => 'no-store'])
+        ->push('', 429);
+
+    resolveMetadataClient();
+
+    expect(resolveMetadataClient()?->name)->toBe('Example Client');
+});
+
+it('drops the etag when a changed document has none', function (): void {
+    Http::fakeSequence(METADATA_URL)
+        ->push(metadataDocument(), 200, ['Cache-Control' => 'no-cache', 'ETag' => '"v1"'])
+        ->push(metadataDocument(['client_name' => 'Renamed Client']), 200, ['Cache-Control' => 'no-cache'])
+        ->push(metadataDocument(['client_name' => 'Renamed Client']), 200, ['Cache-Control' => 'no-cache']);
+
+    resolveMetadataClient();
+    resolveMetadataClient();
+    resolveMetadataClient();
+
+    expect(Http::recorded()[2][0]->header('If-None-Match'))->toBe([]);
+});
+
+it('rejects invalid metadata documents', function (mixed $body): void {
+    Http::fake([METADATA_URL => Http::response($body)]);
+
+    expect(resolveMetadataClient())->toBeNull();
+})->with([
+    'different client id' => [metadataDocument(['client_id' => 'https://other.example.com/metadata.json'])],
+    'missing client name' => [metadataDocument(['client_name' => null])],
+    'missing redirect uris' => [metadataDocument(['redirect_uris' => []])],
+    'invalid redirect uri' => [metadataDocument(['redirect_uris' => ['not a url']])],
+    'client secret' => [metadataDocument(['client_secret' => 'secret'])],
+    'confidential client' => [metadataDocument(['token_endpoint_auth_method' => 'client_secret_basic'])],
+    'unsupported auth methods' => [metadataDocument(['token_endpoint_auth_method' => null, 'token_endpoint_auth_methods_supported' => ['private_key_jwt']])],
+    'unsupported grant types' => [metadataDocument(['grant_types' => ['client_credentials']])],
+    'unsupported response types' => [metadataDocument(['response_types' => ['token']])],
+    'not json' => ['<html></html>'],
+    'too large' => [metadataDocument(['client_name' => 'Example', 'padding' => str_repeat('a', 5120)])],
+]);
+
+it('only accepts documents served with an ok status', function (): void {
+    Http::fake([METADATA_URL => Http::response(metadataDocument(), 203)]);
+
+    expect(resolveMetadataClient())->toBeNull();
+});
+
+it('only allows redirect uris on permitted domains', function (): void {
+    config()->set('mcp.redirect_domains', ['https://allowed.example.com']);
+    Http::fake([METADATA_URL => Http::response(metadataDocument())]);
+
+    expect(resolveMetadataClient())->toBeNull();
+});
+
+it('does not fetch documents from private or unresolvable hosts', function (array $addresses): void {
+    AuthServerDiscovery::resolveHostsUsing(fn (string $host): array => $addresses);
+    Http::fake();
+
+    expect(resolveMetadataClient())->toBeNull();
+
+    Http::assertNothingSent();
+})->with([
+    'private' => [['10.0.0.1']],
+    'loopback' => [['127.0.0.1']],
+    'mixed' => [['93.184.216.34', '169.254.169.254']],
+    'unresolvable' => [[]],
+]);
+
+it('caches documents for their max age', function (): void {
+    Http::fake([METADATA_URL => Http::response(metadataDocument(), 200, ['Cache-Control' => 'max-age=600'])]);
+
+    resolveMetadataClient();
+    $this->travel(599)->seconds();
+    resolveMetadataClient();
+
+    Http::assertSentCount(1);
+
+    $this->travel(2)->seconds();
+    resolveMetadataClient();
+
+    Http::assertSentCount(2);
+});
+
+it('revalidates stale documents with their etag', function (): void {
+    Http::fakeSequence(METADATA_URL)
+        ->push(metadataDocument(), 200, ['Cache-Control' => 'no-cache', 'ETag' => '"v1"'])
+        ->push('', 304);
+
+    resolveMetadataClient();
+    $client = resolveMetadataClient();
+
+    expect($client?->name)->toBe('Example Client');
+
+    Http::assertSent(fn ($request): bool => $request->header('If-None-Match') === ['"v1"']);
+});
+
+it('uses the last good document when the client is unavailable', function (): void {
+    Http::fakeSequence(METADATA_URL)
+        ->push(metadataDocument(), 200, ['Cache-Control' => 'no-store'])
+        ->push('', 503);
+
+    resolveMetadataClient();
+
+    expect(resolveMetadataClient()?->name)->toBe('Example Client');
+});
+
+it('forgets documents that are no longer available', function (): void {
+    Http::fakeSequence(METADATA_URL)
+        ->push(metadataDocument(), 200, ['Cache-Control' => 'no-store'])
+        ->push('', 404)
+        ->push('', 503);
+
+    resolveMetadataClient();
+
+    expect(resolveMetadataClient())->toBeNull()
+        ->and(resolveMetadataClient())->toBeNull();
+});
+
+it('updates the stored client when the document changes', function (): void {
+    $stored = Passport::client()->forceFill([
+        'id' => 'stored-client',
+        'name' => 'Old Name',
+        'redirect_uris' => ['https://client.example.com/old'],
+    ]);
+    $stored->save();
+
+    Http::fake([METADATA_URL => Http::response(metadataDocument(['client_uri' => 'https://client.example.com']))]);
+
+    $client = resolveMetadataClient(stored: $stored);
+
+    expect($client)->toBe($stored)
+        ->and($client->isDirty())->toBeFalse()
+        ->and($client->fresh()->name)->toBe('Example Client')
+        ->and($client->fresh()->redirect_uris)->toBe(['https://client.example.com/callback']);
+});
+
+it('keeps the stored client when the document cannot be fetched', function (): void {
+    $stored = Passport::client()->forceFill([
+        'id' => 'stored-client',
+        'name' => 'Stored Name',
+        'redirect_uris' => ['https://client.example.com/callback'],
+    ]);
+    $stored->save();
+
+    Http::fake([METADATA_URL => Http::response('', 404)]);
+
+    expect(resolveMetadataClient(stored: $stored))->toBeNull()
+        ->and($stored->fresh()->name)->toBe('Stored Name');
+});
