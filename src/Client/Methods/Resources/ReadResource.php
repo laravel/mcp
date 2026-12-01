@@ -13,8 +13,13 @@ use Laravel\Mcp\Client\Schema\ResourceReadResult;
  */
 class ReadResource implements Method
 {
+    /**
+     * @param  array<string, mixed>|null  $inputResponses
+     */
     public function __construct(
         protected string $uri,
+        protected ?string $requestState = null,
+        protected ?array $inputResponses = null,
     ) {
         //
     }
@@ -29,7 +34,11 @@ class ReadResource implements Method
      */
     public function params(): array
     {
-        return ['uri' => $this->uri];
+        return [
+            'uri' => $this->uri,
+            ...($this->requestState === null ? [] : ['requestState' => $this->requestState]),
+            ...($this->inputResponses === null ? [] : ['inputResponses' => (object) $this->inputResponses]),
+        ];
     }
 
     public function handle(Protocol $protocol): ResourceReadResult

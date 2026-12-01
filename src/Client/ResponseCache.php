@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Cache;
 use Laravel\Mcp\Client\Contracts\Method;
 use Laravel\Mcp\Client\Contracts\Transport;
 use Laravel\Mcp\Enums\CacheScope;
+use Laravel\Mcp\Enums\MetaKey;
 use Laravel\Mcp\Server;
 
 class ResponseCache
@@ -25,10 +26,11 @@ class ResponseCache
 
     /**
      * @param  Method<mixed>  $method
+     * @param  array<string, mixed>  $clientCapabilities
      * @param  Closure(): array<string, mixed>  $fetch
      * @return array<string, mixed>
      */
-    public function remember(Method $method, Transport $transport, Closure $fetch): array
+    public function remember(Method $method, Transport $transport, Closure $fetch, array $clientCapabilities = []): array
     {
         $params = $method->params();
 
@@ -36,6 +38,10 @@ class ResponseCache
 
         if (! $this->cacheable($method->method(), $params)) {
             return $fetch();
+        }
+
+        if ($clientCapabilities !== []) {
+            $params['_meta'][MetaKey::CLIENT_CAPABILITIES->value] = $clientCapabilities;
         }
 
         $recipe = $transport->recipe();

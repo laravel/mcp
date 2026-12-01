@@ -14,6 +14,7 @@ use Laravel\Mcp\Client\Exceptions\OAuthException;
 use Laravel\Mcp\Client\Exceptions\TransportException;
 use Laravel\Mcp\Client\Methods\Discover;
 use Laravel\Mcp\Client\Methods\Initialize;
+use Laravel\Mcp\Client\Schema\ClientCapabilities;
 use Laravel\Mcp\Client\Schema\DiscoverResult;
 use Laravel\Mcp\Client\Schema\InitializeResult;
 use Laravel\Mcp\Enums\ErrorCode;
@@ -45,6 +46,7 @@ class Protocol
         protected Transport $transport,
         protected Implementation $clientInfo,
         protected ?ProtocolVersion $pinnedProtocolVersion = null,
+        protected ClientCapabilities $clientCapabilities = new ClientCapabilities,
     ) {
         //
     }
@@ -290,7 +292,18 @@ class Protocol
             $method,
             $this->transport,
             fn (): array => $this->roundTrip($method),
+            $this->clientCapabilities->toArray(),
         );
+    }
+
+    public function useClientCapabilities(ClientCapabilities $capabilities): void
+    {
+        $this->clientCapabilities = $capabilities;
+    }
+
+    public function clientCapabilities(): ClientCapabilities
+    {
+        return $this->clientCapabilities;
     }
 
     public function useCache(?ResponseCache $responseCache): void
@@ -431,7 +444,7 @@ class Protocol
 
         $params['_meta'] = [
             MetaKey::PROTOCOL_VERSION->value => $protocolVersion->value,
-            MetaKey::CLIENT_CAPABILITIES->value => (object) [],
+            MetaKey::CLIENT_CAPABILITIES->value => (object) $this->clientCapabilities->toArray(),
             MetaKey::CLIENT_INFO->value => $this->clientInfo->toArray(),
             ...Arr::wrap(Arr::get($params, '_meta')),
         ];

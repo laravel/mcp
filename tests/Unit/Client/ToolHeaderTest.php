@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Log;
 use Laravel\Mcp\Client;
 use Laravel\Mcp\Client\Primitives\Tool;
+use Laravel\Mcp\Client\Schema\ClientCapabilities;
 use Laravel\Mcp\Client\Schema\ToolResult;
 use Laravel\Mcp\Enums\ProtocolVersion;
 use Laravel\Mcp\Exceptions\JsonRpcException;
@@ -72,6 +73,28 @@ it('mirrors parameters when calling through the tool primitive', function (): vo
         'Mcp-Name' => 'execute_sql',
         'Mcp-Param-Region' => 'us-west1',
     ]);
+});
+
+it('forwards continuation fields when calling through the tool primitive', function (): void {
+    $transport = new FakeTransport;
+    $transport->negotiates = true;
+    $transport->responses[] = discoverResponse();
+    $transport->responses[] = toolsListResponse(2, [annotatedTool()]);
+    $transport->responses[] = toolCallResponse(3, 'done');
+
+    $tool = (new Client($transport))->tools()->get('execute_sql');
+    $arguments = ['region' => 'us-west1'];
+    $responses = ['approval' => ['action' => 'accept', 'content' => ['approved' => true]]];
+
+    $result = $tool->call($arguments, requestState: 'opaque-state', inputResponses: $responses);
+
+    $params = json_decode($transport->sent[2], true)['params'];
+
+    expect($result->text())->toBe('done')
+        ->and($params['arguments'])->toBe($arguments)
+        ->and($params['requestState'])->toBe('opaque-state')
+        ->and($params['inputResponses'])->toBe($responses)
+        ->and($transport->sentHeaders[2])->toHaveKey('Mcp-Param-Region', 'us-west1');
 });
 
 it('sends only the standard headers when calling a tool by name', function (): void {
@@ -195,4 +218,29 @@ it('does not retry a tool call that fails for any other reason', function (): vo
         ->toThrow(JsonRpcException::class, 'Method not found')
         ->and($transport->sent)->toHaveCount(2)
         ->and(sentMethods($transport))->toBe(['tools/call']);
+});
+
+it('preserves the continuation when refreshing mirrored headers', function (): void {
+    $transport = new FakeTransport;
+    $transport->negotiates = true;
+    $transport->responses[] = discoverResponse();
+    $transport->responses[] = headerMismatchResponse(2);
+    $transport->responses[] = toolsListResponse(3, [annotatedTool()]);
+    $transport->responses[] = toolCallResponse(4, 'done');
+
+    $client = (new Client($transport))->withCapabilities(new ClientCapabilities(elicitationForm: true));
+    $result = $client->callTool(
+        'execute_sql',
+        ['region' => 'us-west1'],
+        requestState: 'opaque-state',
+        inputResponses: ['approval' => ['action' => 'decline']],
+    );
+
+    $first = json_decode($transport->sent[1], true)['params'];
+    $retry = json_decode($transport->sent[3], true)['params'];
+
+    expect($result->text())->toBe('done')
+        ->and($retry)->toBe($first)
+        ->and($transport->sentHeaders[3])->toHaveKey('Mcp-Param-Region', 'us-west1')
+        ->and(sentMethods($transport))->toBe(['tools/call', 'tools/list', 'tools/call']);
 });

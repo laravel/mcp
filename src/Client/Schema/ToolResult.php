@@ -14,12 +14,16 @@ class ToolResult implements Stringable
      * @param  array<int, array<string, mixed>>  $content
      * @param  array<string, mixed>|null  $structuredContent
      * @param  array<string, mixed>|null  $meta
+     * @param  array<string, mixed>|null  $inputRequests
      */
     public function __construct(
         public array $content,
         public bool $isError,
         public ?array $structuredContent = null,
         public ?array $meta = null,
+        public ?array $inputRequests = null,
+        public ?string $requestState = null,
+        public string $resultType = 'complete',
     ) {
         //
     }
@@ -43,6 +47,9 @@ class ToolResult implements Stringable
             isError: $isError,
             structuredContent: is_array($structuredContent) ? $structuredContent : null,
             meta: is_array($meta) ? $meta : null,
+            inputRequests: $result['inputRequests'] ?? null,
+            requestState: $result['requestState'] ?? null,
+            resultType: $result['resultType'] ?? 'complete',
         );
     }
 

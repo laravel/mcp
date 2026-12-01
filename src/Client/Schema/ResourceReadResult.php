@@ -12,11 +12,15 @@ class ResourceReadResult implements Stringable
 {
     /**
      * @param  array<int, array<string, mixed>>  $contents
+     * @param  array<string, mixed>|null  $inputRequests
      * @param  array<string, mixed>|null  $meta
      */
     public function __construct(
         public readonly array $contents,
         public readonly ?array $meta = null,
+        public readonly ?array $inputRequests = null,
+        public readonly ?string $requestState = null,
+        public readonly string $resultType = 'complete',
     ) {
         //
     }
@@ -36,6 +40,9 @@ class ResourceReadResult implements Stringable
         return new self(
             contents: array_values(array_filter($contents, is_array(...))),
             meta: is_array($meta) ? $meta : null,
+            inputRequests: $result['inputRequests'] ?? null,
+            requestState: $result['requestState'] ?? null,
+            resultType: $result['resultType'] ?? 'complete',
         );
     }
 

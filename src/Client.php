@@ -23,6 +23,7 @@ use Laravel\Mcp\Client\Primitives\Resource;
 use Laravel\Mcp\Client\Primitives\Tool;
 use Laravel\Mcp\Client\Protocol;
 use Laravel\Mcp\Client\ResponseCache;
+use Laravel\Mcp\Client\Schema\ClientCapabilities;
 use Laravel\Mcp\Client\Schema\DiscoverResult;
 use Laravel\Mcp\Client\Schema\InitializeResult;
 use Laravel\Mcp\Client\Schema\PromptResult;
@@ -98,6 +99,13 @@ class Client
     public function withoutCache(): static
     {
         $this->protocol->useCache(null);
+
+        return $this;
+    }
+
+    public function withCapabilities(ClientCapabilities $capabilities): static
+    {
+        $this->protocol->useClientCapabilities($capabilities);
 
         return $this;
     }
@@ -233,8 +241,9 @@ class Client
 
     /**
      * @param  array<string, mixed>  $arguments
+     * @param  array<string, mixed>|null  $inputResponses
      */
-    public function callTool(Tool|string $tool, array $arguments = []): ToolResult
+    public function callTool(Tool|string $tool, array $arguments = [], ?string $requestState = null, ?array $inputResponses = null): ToolResult
     {
         $name = $tool instanceof Tool ? $tool->name : $tool;
         $mirroredParameters = $tool instanceof Tool ? $tool->mirroredParameters() : null;
@@ -244,7 +253,7 @@ class Client
         }
 
         try {
-            return (new CallTool($name, $arguments, $mirroredParameters))->handle($this->protocol);
+            return (new CallTool($name, $arguments, $mirroredParameters, $requestState, $inputResponses))->handle($this->protocol);
         } catch (JsonRpcException $jsonRpcException) {
             if ($jsonRpcException->getCode() !== ErrorCode::HEADER_MISMATCH->value) {
                 throw $jsonRpcException;
@@ -257,7 +266,7 @@ class Client
                 throw $jsonRpcException;
             }
 
-            return (new CallTool($name, $arguments, $refreshed))->handle($this->protocol);
+            return (new CallTool($name, $arguments, $refreshed, $requestState, $inputResponses))->handle($this->protocol);
         }
     }
 
@@ -280,10 +289,11 @@ class Client
 
     /**
      * @param  array<string, mixed>  $arguments
+     * @param  array<string, mixed>|null  $inputResponses
      */
-    public function getPrompt(string $name, array $arguments = []): PromptResult
+    public function getPrompt(string $name, array $arguments = [], ?string $requestState = null, ?array $inputResponses = null): PromptResult
     {
-        return (new GetPrompt($name, $arguments))->handle($this->protocol);
+        return (new GetPrompt($name, $arguments, $requestState, $inputResponses))->handle($this->protocol);
     }
 
     /**
@@ -303,9 +313,10 @@ class Client
         }
     }
 
-    public function readResource(string $uri): ResourceReadResult
+    /** @param  array<string, mixed>|null  $inputResponses */
+    public function readResource(string $uri, ?string $requestState = null, ?array $inputResponses = null): ResourceReadResult
     {
-        return (new ReadResource($uri))->handle($this->protocol);
+        return (new ReadResource($uri, $requestState, $inputResponses))->handle($this->protocol);
     }
 
     /**
@@ -325,6 +336,7 @@ class Client
             'cache' => $this->protocol->cache(),
             'onlyTools' => $this->onlyTools,
             'exceptTools' => $this->exceptTools,
+            'clientCapabilities' => $this->protocol->clientCapabilities(),
         ];
     }
 
@@ -342,6 +354,7 @@ class Client
             $this->clientInfo = $resolved->clientInfo;
             $pinned = $resolved->protocol->pinnedProtocolVersion();
             $cache = $resolved->protocol->cache();
+            $capabilities = $resolved->protocol->clientCapabilities();
             $this->onlyTools = $resolved->onlyTools;
             $this->exceptTools = $resolved->exceptTools;
         } else {
@@ -349,6 +362,7 @@ class Client
             $this->transport = TransportFactory::fromRecipe(Arr::get($data, 'transport'));
             $pinned = ProtocolVersion::tryFrom((string) Arr::get($data, 'protocolVersion'));
             $cache = Arr::get($data, 'cache');
+            $capabilities = $data['clientCapabilities'] ?? new ClientCapabilities;
             $this->onlyTools = Arr::get($data, 'onlyTools');
             $this->exceptTools = Arr::get($data, 'exceptTools', []);
         }
@@ -357,6 +371,7 @@ class Client
 
         $this->protocol = new Protocol($this->transport, $this->clientInfo, $pinned);
         $this->protocol->useCache($cache instanceof ResponseCache ? $cache : null);
+        $this->protocol->useClientCapabilities($capabilities);
     }
 
     public function __destruct()
