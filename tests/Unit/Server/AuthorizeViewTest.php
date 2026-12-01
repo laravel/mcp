@@ -67,3 +67,49 @@ it('escapes the redirect uri', function (): void {
 
     expect($html)->not->toContain('<script>alert(1)</script>');
 });
+
+it('shows the host providing the client metadata document', function (): void {
+    $this->withoutVite();
+
+    $html = renderAuthorize(
+        Request::create('/oauth/authorize', 'GET', ['client_id' => 'https://client.example.com/metadata.json']),
+        ['redirect_uris' => ['https://client.example.com/callback']],
+    );
+
+    expect($html)->toContain('Client details provided by client.example.com')
+        ->and($html)->not->toContain('This application runs on your device.');
+});
+
+it('warns when a metadata document client only redirects to localhost', function (): void {
+    $this->withoutVite();
+
+    $html = renderAuthorize(
+        Request::create('/oauth/authorize', 'GET', ['client_id' => 'https://client.example.com/metadata.json']),
+        ['redirect_uris' => ['http://localhost:3000/callback', 'http://127.0.0.1/callback']],
+    );
+
+    expect($html)->toContain('This application runs on your device.');
+});
+
+it('warns when a metadata document client redirects to an uppercase localhost', function (): void {
+    $this->withoutVite();
+
+    $html = renderAuthorize(
+        Request::create('/oauth/authorize', 'GET', ['client_id' => 'https://client.example.com/metadata.json']),
+        ['redirect_uris' => ['http://LOCALHOST:3000/callback']],
+    );
+
+    expect($html)->toContain('This application runs on your device.');
+});
+
+it('does not show metadata document details for other clients', function (): void {
+    $this->withoutVite();
+
+    $html = renderAuthorize(
+        Request::create('/oauth/authorize', 'GET', ['client_id' => 'client-1']),
+        ['redirect_uris' => ['http://localhost:3000/callback']],
+    );
+
+    expect($html)->not->toContain('Client details provided by')
+        ->and($html)->not->toContain('This application runs on your device.');
+});

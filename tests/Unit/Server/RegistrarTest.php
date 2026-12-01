@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Route;
 use Laravel\Mcp\Server\Http\Controllers\OAuthRegisterController;
+use Laravel\Mcp\Server\OAuth\ClientMetadataResolver;
 use Laravel\Mcp\Server\Registrar;
 use Laravel\Passport\Client;
 use Laravel\Passport\ClientRepository;
@@ -33,6 +34,7 @@ afterEach(function (): void {
     if (class_exists(Passport::class)) {
         Passport::useClientModel(Client::class);
         Passport::$clientUuids = true;
+        Passport::resolveClientsUsing(null);
     }
 });
 
@@ -1443,4 +1445,68 @@ it('returns a server error when the stateless client cannot be created', functio
         'error' => 'server_error',
         'error_description' => 'The client could not be registered.',
     ]);
+});
+
+it('registers the client metadata resolver and advertises support', function (): void {
+    ensureMockClientRepository();
+    createOauthClientsTable(withScopesColumn: false);
+    Route::get('/oauth/authorize')->name('passport.authorizations.authorize');
+    Route::post('/oauth/token')->name('passport.token');
+
+    (new Registrar)->oauthRoutes();
+
+    expect((new ReflectionFunction(Passport::$clientResolver))->getClosureThis())->toBeInstanceOf(ClientMetadataResolver::class);
+
+    $this->getJson('/.well-known/oauth-authorization-server')
+        ->assertOk()
+        ->assertJsonPath('client_id_metadata_document_supported', true);
+});
+
+it('does not advertise client metadata documents when they cannot be used', function (Closure $setup): void {
+    ensureMockClientRepository();
+    createOauthClientsTable(withScopesColumn: false);
+    Route::get('/oauth/authorize')->name('passport.authorizations.authorize');
+    Route::post('/oauth/token')->name('passport.token');
+
+    $setup();
+    (new Registrar)->oauthRoutes();
+
+    $this->getJson('/.well-known/oauth-authorization-server')
+        ->assertOk()
+        ->assertJsonMissingPath('client_id_metadata_document_supported');
+})->with([
+    'disabled' => [fn () => config()->set('mcp.client_metadata_documents', false)],
+    'no client uuids' => [fn (): false => Passport::$clientUuids = false],
+    'no grant types column' => [fn () => createOauthClientsTable(withScopesColumn: false, withGrantTypesColumn: false)],
+]);
+
+it('stops advertising client metadata documents once they are disabled', function (): void {
+    ensureMockClientRepository();
+    createOauthClientsTable(withScopesColumn: false);
+    Route::get('/oauth/authorize')->name('passport.authorizations.authorize');
+    Route::post('/oauth/token')->name('passport.token');
+
+    (new Registrar)->oauthRoutes();
+    config()->set('mcp.client_metadata_documents', false);
+
+    $this->getJson('/.well-known/oauth-authorization-server')
+        ->assertOk()
+        ->assertJsonMissingPath('client_id_metadata_document_supported');
+});
+
+it('keeps a client resolver registered by the application', function (): void {
+    ensureMockClientRepository();
+    Route::get('/oauth/authorize')->name('passport.authorizations.authorize');
+    Route::post('/oauth/token')->name('passport.token');
+
+    $resolver = fn (string $id): null => null;
+    Passport::resolveClientsUsing($resolver);
+
+    (new Registrar)->oauthRoutes();
+
+    expect(Passport::$clientResolver)->toBe($resolver);
+
+    $this->getJson('/.well-known/oauth-authorization-server')
+        ->assertOk()
+        ->assertJsonMissingPath('client_id_metadata_document_supported');
 });
