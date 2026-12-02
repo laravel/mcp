@@ -67,3 +67,11 @@ it('escapes the redirect uri', function (): void {
 
     expect($html)->not->toContain('<script>alert(1)</script>');
 });
+
+it('renders without the application stylesheet', function (): void {
+    $html = renderAuthorize(Request::create('/oauth/authorize', 'GET', ['redirect_uri' => 'https://app.example.com/callback']));
+
+    expect($html)->toContain('.mcp-card')
+        ->and($html)->not->toContain('bg-background')
+        ->and($html)->not->toContain('text-muted-foreground');
+});

@@ -20,12 +20,281 @@
     </script>
 
     <style>
-        html {
-            background-color: oklch(1 0 0);
+        :root {
+            --mcp-background: oklch(1 0 0);
+            --mcp-foreground: oklch(0.145 0 0);
+            --mcp-muted: oklch(0.97 0 0);
+            --mcp-muted-foreground: oklch(0.556 0 0);
+            --mcp-border: oklch(0.922 0 0);
+            --mcp-primary: oklch(0.205 0 0);
+            --mcp-primary-foreground: oklch(0.985 0 0);
+            --mcp-accent: oklch(0.97 0 0);
+            --mcp-ring: oklch(0.708 0 0);
         }
 
         html.dark {
-            background-color: oklch(0.145 0 0);
+            --mcp-background: oklch(0.145 0 0);
+            --mcp-foreground: oklch(0.985 0 0);
+            --mcp-muted: oklch(0.269 0 0);
+            --mcp-muted-foreground: oklch(0.708 0 0);
+            --mcp-border: oklch(0.269 0 0);
+            --mcp-primary: oklch(0.985 0 0);
+            --mcp-primary-foreground: oklch(0.205 0 0);
+            --mcp-accent: oklch(0.269 0 0);
+            --mcp-ring: oklch(0.439 0 0);
+        }
+
+        html {
+            background-color: var(--mcp-background);
+        }
+
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            background-color: var(--mcp-background);
+            color: var(--mcp-foreground);
+            font-family: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+            line-height: 1.5;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        p, h3, ul, form {
+            margin: 0;
+        }
+
+        ul {
+            padding: 0;
+            list-style: none;
+        }
+
+        .mcp-page {
+            display: flex;
+            min-height: 100vh;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+        }
+
+        .mcp-container {
+            width: 100%;
+            max-width: 28rem;
+        }
+
+        .mcp-card {
+            border: 1px solid var(--mcp-border);
+            border-radius: 0.5rem;
+            background-color: var(--mcp-background);
+            color: var(--mcp-foreground);
+            box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+        }
+
+        .mcp-card-header {
+            display: flex;
+            flex-direction: column;
+            gap: 0.375rem;
+            padding: 1.5rem;
+        }
+
+        .mcp-card-content {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+            padding: 0 1.5rem 1.5rem;
+        }
+
+        .mcp-card-footer {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            padding: 0 1.5rem 1.5rem;
+        }
+
+        .mcp-logo {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 1rem;
+        }
+
+        .mcp-logo img, .mcp-logo-icon {
+            width: 3rem;
+            height: 3rem;
+        }
+
+        .mcp-logo img {
+            border-radius: 0.25rem;
+            object-fit: contain;
+        }
+
+        .mcp-logo-icon {
+            color: var(--mcp-primary);
+        }
+
+        .mcp-title {
+            font-size: 1.5rem;
+            font-weight: 600;
+            letter-spacing: -0.025em;
+            line-height: 1;
+            text-align: center;
+        }
+
+        .mcp-text {
+            font-size: 0.875rem;
+            line-height: 1.25rem;
+            text-align: center;
+            color: var(--mcp-muted-foreground);
+        }
+
+        .mcp-text-small {
+            font-size: 0.75rem;
+            line-height: 1rem;
+            text-align: center;
+            color: var(--mcp-muted-foreground);
+            word-break: break-all;
+        }
+
+        .mcp-link {
+            font-size: 0.875rem;
+            line-height: 1.25rem;
+            text-align: center;
+            color: var(--mcp-primary);
+            text-decoration: underline;
+        }
+
+        .mcp-user {
+            border: 1px solid var(--mcp-border);
+            border-radius: 0.5rem;
+            padding: 1rem;
+            background-color: color-mix(in oklab, var(--mcp-muted) 50%, transparent);
+        }
+
+        .mcp-user .mcp-text {
+            margin-bottom: 0.5rem;
+            text-align: start;
+        }
+
+        .mcp-user-email {
+            font-weight: 500;
+        }
+
+        .mcp-permissions {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        .mcp-permissions-title {
+            font-size: 0.875rem;
+            font-weight: 500;
+            line-height: 1.25rem;
+        }
+
+        .mcp-permissions ul {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        .mcp-permission {
+            display: flex;
+            align-items: flex-start;
+            gap: 0.5rem;
+        }
+
+        .mcp-permission-dot {
+            margin-top: 0.125rem;
+            border-radius: 9999px;
+            padding: 0.25rem;
+            background-color: color-mix(in oklab, var(--mcp-primary) 10%, transparent);
+        }
+
+        .mcp-permission-dot::after {
+            display: block;
+            width: 0.375rem;
+            height: 0.375rem;
+            border-radius: 9999px;
+            background-color: var(--mcp-primary);
+            content: '';
+        }
+
+        .mcp-permission .mcp-text {
+            text-align: start;
+        }
+
+        .mcp-form {
+            flex: 1 1 0%;
+        }
+
+        .mcp-button {
+            display: inline-flex;
+            width: 100%;
+            height: 2.5rem;
+            align-items: center;
+            justify-content: center;
+            border: 1px solid var(--mcp-border);
+            border-radius: 0.375rem;
+            padding: 0.5rem 1rem;
+            background-color: var(--mcp-background);
+            color: inherit;
+            font: inherit;
+            font-size: 0.875rem;
+            font-weight: 500;
+            line-height: 1.25rem;
+            white-space: nowrap;
+            cursor: pointer;
+            transition: background-color 150ms, color 150ms;
+        }
+
+        .mcp-button:hover {
+            background-color: var(--mcp-accent);
+        }
+
+        .mcp-button:focus-visible {
+            outline: 2px solid var(--mcp-ring);
+            outline-offset: 2px;
+        }
+
+        .mcp-button:disabled {
+            pointer-events: none;
+            opacity: 0.5;
+        }
+
+        .mcp-button-primary {
+            border-color: transparent;
+            background-color: var(--mcp-primary);
+            color: var(--mcp-primary-foreground);
+        }
+
+        .mcp-button-primary:hover {
+            background-color: color-mix(in oklab, var(--mcp-primary) 90%, transparent);
+        }
+
+        .mcp-button svg {
+            width: 1rem;
+            height: 1rem;
+        }
+
+        .mcp-cancel-icon {
+            margin-right: 0.5rem;
+        }
+
+        .mcp-spinner {
+            margin-right: 0.75rem;
+            margin-left: -0.25rem;
+            animation: mcp-spin 1s linear infinite;
+        }
+
+        .mcp-hidden {
+            display: none;
+        }
+
+        @keyframes mcp-spin {
+            to {
+                transform: rotate(360deg);
+            }
         }
     </style>
 
@@ -41,68 +310,65 @@
     <link rel="preconnect" href="https://fonts.bunny.net">
     <link href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600" rel="stylesheet" />
 
-    @vite(['resources/css/app.css'])
 </head>
-<body class="font-sans antialiased bg-background text-foreground">
-<div class="min-h-screen flex items-center justify-center p-4">
-    <div class="w-full max-w-md">
+<body>
+<div class="mcp-page">
+    <div class="mcp-container">
         <!-- Card Container -->
-        <div class="rounded-lg border bg-card text-card-foreground shadow-sm">
+        <div class="mcp-card">
             <!-- Header -->
-            <div class="flex flex-col space-y-1.5 p-6">
-                <div class="flex items-center justify-center mb-4">
+            <div class="mcp-card-header">
+                <div class="mcp-logo">
                     @if ($client->logo_uri ?? null)
-                    <img src="{{ $client->logo_uri }}" alt="{{ $client->name }}" class="h-12 w-12 rounded object-contain">
+                    <img src="{{ $client->logo_uri }}" alt="{{ $client->name }}">
                     @else
                     <!-- Shield Icon -->
-                    <svg class="h-12 w-12 text-primary" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                    <svg class="mcp-logo-icon" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.618 5.984A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.031 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path>
                     </svg>
                     @endif
                 </div>
 
-                <h3 class="text-2xl font-semibold leading-none tracking-tight text-center">
+                <h3 class="mcp-title">
                     {{ __('Authorize :name', ['name' => $client->name]) }}
                 </h3>
 
-                <p class="text-sm text-muted-foreground text-center">
+                <p class="mcp-text">
                     {{ __('This application will be able to:') }}<br/>{{ __('Use available MCP functionality.') }}
                 </p>
 
                 @php($redirectUri = request()->query('redirect_uri', $client->redirect_uris[0] ?? null))
                 @if ($redirectUri)
-                <p class="text-xs text-muted-foreground text-center break-all">
+                <p class="mcp-text-small">
                     {{ __('You will be redirected to :uri', ['uri' => $redirectUri]) }}
                 </p>
                 @endif
 
                 @if ($client->client_uri ?? null)
-                <a href="{{ $client->client_uri }}" target="_blank" rel="noopener noreferrer" class="text-sm text-primary underline text-center">
+                <a href="{{ $client->client_uri }}" target="_blank" rel="noopener noreferrer" class="mcp-link">
                     {{ $client->client_uri }}
                 </a>
                 @endif
             </div>
 
             <!-- Content -->
-            <div class="p-6 pt-0 space-y-4">
+            <div class="mcp-card-content">
                 <!-- User Info -->
-                <div class="rounded-lg border p-4 bg-muted/50">
-                    <p class="text-sm text-muted-foreground mb-2">{{ __('Logged in as:') }}</p>
-                    <p class="font-medium">{{ $user->email }}</p>
+                <div class="mcp-user">
+                    <p class="mcp-text">{{ __('Logged in as:') }}</p>
+                    <p class="mcp-user-email">{{ $user->email }}</p>
                 </div>
 
                 <!-- Scopes / Permissions -->
                 @if(count($scopes) > 0)
-                    <div class="space-y-2">
-                        <p class="text-sm font-medium">{{ __('Permissions:') }}</p>
+                    <div class="mcp-permissions">
+                        <p class="mcp-permissions-title">{{ __('Permissions:') }}</p>
 
-                        <ul class="space-y-2">
+                        <ul>
                             @foreach($scopes as $scope)
-                                <li class="flex items-start gap-2">
-                                    <div class="rounded-full bg-primary/10 p-1 mt-0.5">
-                                        <div class="h-1.5 w-1.5 rounded-full bg-primary"></div>
-                                    </div>
-                                    <span class="text-sm text-muted-foreground">
+                                <li class="mcp-permission">
+                                    <div class="mcp-permission-dot"></div>
+                                    <span class="mcp-text">
                                         {{ $scope->description }}
                                     </span>
                                 </li>
@@ -113,16 +379,16 @@
             </div>
 
             <!-- Footer With Buttons -->
-            <div class="flex items-center p-6 pt-0 gap-3">
+            <div class="mcp-card-footer">
                 <!-- Deny Form -->
-                <form method="POST" action="{{ route('passport.authorizations.deny') }}" class="flex-1">
+                <form method="POST" action="{{ route('passport.authorizations.deny') }}" class="mcp-form">
                     @csrf
                     @method('DELETE')
                     <input type="hidden" name="state" value="">
                     <input type="hidden" name="client_id" value="{{ $client->id }}">
                     <input type="hidden" name="auth_token" value="{{ $authToken }}">
-                    <button type="submit" class="inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 border border-input bg-background hover:bg-accent hover:text-accent-foreground h-10 px-4 py-2 w-full">
-                        <svg class="mr-2 h-4 w-4" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                    <button type="submit" class="mcp-button">
+                        <svg class="mcp-cancel-icon" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
                         </svg>
                         {{ __('Cancel') }}
@@ -130,17 +396,17 @@
                 </form>
 
                 <!-- Approve Form -->
-                <form method="POST" action="{{ route('passport.authorizations.approve') }}" class="flex-1" id="authorizeForm">
+                <form method="POST" action="{{ route('passport.authorizations.approve') }}" class="mcp-form" id="authorizeForm">
                     @csrf
                     <input type="hidden" name="state" value="">
                     <input type="hidden" name="client_id" value="{{ $client->id }}">
                     <input type="hidden" name="auth_token" value="{{ $authToken }}">
-                    <button type="submit" class="inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2 w-full" id="authorizeButton">
+                    <button type="submit" class="mcp-button mcp-button-primary" id="authorizeButton">
                         <span id="authorizeText">{{ __('Authorize') }}</span>
 
-                        <svg id="loadingSpinner" class="animate-spin -ml-1 mr-3 h-4 w-4 text-white hidden" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        <svg id="loadingSpinner" class="mcp-spinner mcp-hidden" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                            <circle opacity="0.25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path opacity="0.75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                         </svg>
                     </button>
                 </form>
@@ -160,7 +426,7 @@
             // Show loading state...
             button.disabled = true;
             authorizeText.textContent = @json(__('Authorizing...'));
-            loadingSpinner.classList.remove('hidden');
+            loadingSpinner.classList.remove('mcp-hidden');
 
             // After form submission, watch for redirect and close window...
             setTimeout(function() {

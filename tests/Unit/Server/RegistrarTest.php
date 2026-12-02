@@ -464,12 +464,12 @@ it('renders client metadata on the authorize view', function (array $metadataCol
         ['logo_uri', 'client_uri'],
         ['logo_uri' => 'https://example.com/logo.png', 'client_uri' => 'https://example.com'],
         ['<img src="https://example.com/logo.png"', '<a href="https://example.com"'],
-        ['h-12 w-12 text-primary'],
+        ['<svg class="mcp-logo-icon"'],
     ],
     'without columns' => [
         [],
         [],
-        ['h-12 w-12 text-primary'],
+        ['<svg class="mcp-logo-icon"'],
         ['<img', '<a href='],
     ],
 ]);
