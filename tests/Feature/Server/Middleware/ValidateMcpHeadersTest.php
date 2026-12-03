@@ -186,6 +186,10 @@ it('validates the name header of task requests against the task id', function (s
 
     expect(mcpHeaders($message))->toHaveKey('Mcp-Name', 'task-123');
 
+    $this->postJson('test-mcp', $message, mcpHeaders($message))
+        ->assertStatus(404)
+        ->assertJsonPath('error.code', -32601);
+
     $this->postJson('test-mcp', $message, [...mcpHeaders($message), 'Mcp-Name' => 'task-456'])
         ->assertStatus(400)
         ->assertJsonPath('error.code', -32020)

@@ -5,6 +5,7 @@ use Illuminate\Http\Client\ResponseSequence;
 use Illuminate\Support\Facades\Http;
 use Laravel\Mcp\Client\OAuth\AuthServerDiscovery;
 use Laravel\Mcp\Server\Middleware\AddWwwAuthenticateHeader;
+use Laravel\Mcp\Transport\JsonRpcRequest;
 use Tests\Fixtures\ArrayTransport;
 use Tests\Fixtures\ExampleServer;
 use Tests\TestCase;
@@ -66,20 +67,12 @@ function protocolMeta(): array
 
 function mcpHeaders(array $message): array
 {
-    $params = $message['params'] ?? [];
+    $request = new JsonRpcRequest($message['id'] ?? 0, $message['method'], $message['params'] ?? []);
 
-    $name = match ($message['method']) {
-        'tools/call', 'prompts/get' => $params['name'] ?? null,
-        'resources/read' => $params['uri'] ?? null,
-        'tasks/get', 'tasks/update', 'tasks/cancel' => $params['taskId'] ?? null,
-        default => null,
-    };
-
-    return array_filter([
+    return [
         'MCP-Protocol-Version' => '2026-07-28',
-        'Mcp-Method' => $message['method'],
-        'Mcp-Name' => $name,
-    ], fn (?string $value): bool => $value !== null);
+        ...$request->mirroredHeaders(),
+    ];
 }
 
 function initializeMessage(): array
