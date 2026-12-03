@@ -26,36 +26,7 @@ class OAuthRegisterController
      */
     public function __invoke(Request $request): JsonResponse
     {
-        $validator = Validator::make($request->all(), [
-            'client_name' => ['nullable', 'string', 'min:1', 'max:255'],
-            'name' => ['nullable', 'string', 'min:1', 'max:255'],
-            'redirect_uris' => ['required', 'array', 'min:1', 'max:10'],
-            'redirect_uris.*' => ['bail', 'required', 'string', 'max:1024', function (string $attribute, $value, $fail): void {
-                if (! $this->isValidRedirectUri($value)) {
-                    $fail($attribute.' is not a valid URL.');
-
-                    return;
-                }
-
-                if (! in_array(parse_url($value, PHP_URL_SCHEME), ['http', 'https'], true)) {
-                    return;
-                }
-
-                if (in_array('*', config('mcp.redirect_domains', []), true)) {
-                    return;
-                }
-
-                if ($this->hasLocalhostDomain() && $this->isLocalhostUrl($value)) {
-                    return;
-                }
-
-                if (! Str::startsWith($value, $this->allowedDomains())) {
-                    $fail($attribute.' is not a permitted redirect domain.');
-                }
-            }],
-            'logo_uri' => ['nullable', 'string', 'url:http,https', 'max:2048'],
-            'client_uri' => ['nullable', 'string', 'url:http,https', 'max:2048'],
-        ]);
+        $validator = Validator::make($request->all(), $this->rules());
 
         if ($validator->fails()) {
             $errors = $validator->errors();
@@ -116,6 +87,43 @@ class OAuthRegisterController
             'token_endpoint_auth_method' => 'none',
             ...$metadata,
         ], 201);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function rules(): array
+    {
+        return [
+            'client_name' => ['nullable', 'string', 'min:1', 'max:255'],
+            'name' => ['nullable', 'string', 'min:1', 'max:255'],
+            'redirect_uris' => ['required', 'array', 'min:1', 'max:10'],
+            'redirect_uris.*' => ['bail', 'required', 'string', 'max:1024', function (string $attribute, $value, $fail): void {
+                if (! $this->isValidRedirectUri($value)) {
+                    $fail($attribute.' is not a valid URL.');
+
+                    return;
+                }
+
+                if (! in_array(parse_url($value, PHP_URL_SCHEME), ['http', 'https'], true)) {
+                    return;
+                }
+
+                if (in_array('*', config('mcp.redirect_domains', []), true)) {
+                    return;
+                }
+
+                if ($this->hasLocalhostDomain() && $this->isLocalhostUrl($value)) {
+                    return;
+                }
+
+                if (! Str::startsWith($value, $this->allowedDomains())) {
+                    $fail($attribute.' is not a permitted redirect domain.');
+                }
+            }],
+            'logo_uri' => ['nullable', 'string', 'url:http,https', 'max:2048'],
+            'client_uri' => ['nullable', 'string', 'url:http,https', 'max:2048'],
+        ];
     }
 
     /**

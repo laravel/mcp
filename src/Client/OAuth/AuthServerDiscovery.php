@@ -314,6 +314,15 @@ class AuthServerDiscovery
         $this->requireNotInternal($url, $resourceUrl);
     }
 
+    public function requirePublic(string $url): void
+    {
+        $host = $this->normalizedHost($this->parse($url)['host']);
+
+        if ($this->isInternalHost($host) || (! $this->isIpAddress($host) && $this->resolve($host) === [])) {
+            throw new OAuthException("URL [{$url}] cannot use a private, internal, or unresolvable host.");
+        }
+    }
+
     protected function requireNotInternal(string $url, string $resourceUrl, bool $resolve = true): void
     {
         $host = $this->normalizedHost($this->parse($url)['host']);

@@ -76,6 +76,19 @@
                 </p>
                 @endif
 
+                @php($metadataHost = str_starts_with((string) request()->query('client_id'), 'https://') ? parse_url((string) request()->query('client_id'), PHP_URL_HOST) : null)
+                @if ($metadataHost)
+                <p class="text-xs text-muted-foreground text-center break-all">
+                    {{ __('Client details provided by :host', ['host' => $metadataHost]) }}
+                </p>
+
+                @if (collect($client->redirect_uris)->every(fn ($uri) => in_array(strtolower((string) parse_url($uri, PHP_URL_HOST)), ['localhost', '127.0.0.1', '[::1]'], true)))
+                <p class="text-xs text-center text-amber-600 dark:text-amber-400">
+                    {{ __('This application runs on your device. Only continue if you started this request.') }}
+                </p>
+                @endif
+                @endif
+
                 @if ($client->client_uri ?? null)
                 <a href="{{ $client->client_uri }}" target="_blank" rel="noopener noreferrer" class="text-sm text-primary underline text-center">
                     {{ $client->client_uri }}
