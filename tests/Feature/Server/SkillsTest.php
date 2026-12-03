@@ -359,3 +359,47 @@ it('skips dot directories', function (): void {
 
     expect($skill->files())->toBe(['SKILL.md']);
 });
+
+it('serves inline skills registered at boot', function (): void {
+    $server = new class($this->transport) extends ExampleServer
+    {
+        protected function boot(): void
+        {
+            $this->skills = [Skill::make(
+                name: 'deploy',
+                description: 'Deploy the app: staging, then production.',
+                instructions: '# Deploy',
+                files: ['references/steps.md' => "1. Ship it.\n"],
+            )];
+        }
+    };
+    $server->start();
+
+    $skillMd = "---\nname: deploy\ndescription: 'Deploy the app: staging, then production.'\n---\n\n# Deploy\n";
+
+    $entry = [
+        'uri' => 'skill://deploy/SKILL.md',
+        'frontmatter' => ['name' => 'deploy', 'description' => 'Deploy the app: staging, then production.'],
+        'resources' => [
+            ['uri' => 'skill://deploy/SKILL.md', 'digest' => 'sha256:'.hash('sha256', $skillMd), 'size' => strlen($skillMd)],
+            ['uri' => 'skill://deploy/references/steps.md', 'digest' => 'sha256:'.hash('sha256', "1. Ship it.\n"), 'size' => 12],
+        ],
+    ];
+
+    expect(skillRequest($server, $this->transport, 'server/discover')['result']['capabilities']['extensions'])->toHaveKey('io.modelcontextprotocol/skills')
+        ->and(skillRequest($server, $this->transport, 'skills/list')['result']['skills'])->toBe([$entry])
+        ->and(skillRequest($server, $this->transport, 'skills/get', ['uri' => 'skill://deploy/SKILL.md'])['result']['skill'])->toBe($entry)
+        ->and(skillRequest($server, $this->transport, 'resources/read', ['uri' => 'skill://deploy/SKILL.md'])['result']['contents'][0]['text'])->toBe($skillMd)
+        ->and(skillRequest($server, $this->transport, 'resources/read', ['uri' => 'skill://deploy/references/steps.md'])['result']['contents'][0]['text'])->toBe("1. Ship it.\n")
+        ->and(skillRequest($server, $this->transport, 'resources/read', ['uri' => 'skill://deploy/missing.md'])['error']['code'])->toBe(-32602);
+});
+
+it('validates inline skill names', function (): void {
+    Skill::make('Bad Name', 'A demo skill.', '# Demo')->frontmatter();
+})->throws(InvalidArgumentException::class, 'The name field format is invalid.');
+
+it('refuses inline skills over the file count limit', function (): void {
+    $files = array_fill_keys(array_map(fn (int $i): string => "file-{$i}.md", range(1, Skill::MAX_FILES)), 'x');
+
+    Skill::make('demo', 'A demo skill.', '# Demo', $files)->files();
+})->throws(InvalidArgumentException::class, 'must not contain more than 512 files or 16 MiB');

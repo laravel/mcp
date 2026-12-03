@@ -35,13 +35,17 @@ class ValidateMcpHeaders
             params: is_array($body['params'] ?? null) ? $body['params'] : [],
         );
 
-        if ($message->isLegacy()) {
-            return $this->unsupportedLegacyVersion($request, $body['id']) ?? $next($request);
+        if ($message->isLegacy() && ($response = $this->unsupportedLegacyVersion($request, $body['id'])) instanceof Response) {
+            return $response;
         }
 
-        $mismatch = $this->mismatch($request, RequestHeader::PROTOCOL_VERSION, $message->meta()[MetaKey::PROTOCOL_VERSION->value] ?? null, true)
-            ?? $this->mismatch($request, RequestHeader::METHOD, $message->method, true)
-            ?? $this->mismatch($request, RequestHeader::NAME, $message->name(), $message->requiresName());
+        // Legacy clients may omit the method and name headers, but any they send must still match the body.
+        $mismatch = $message->isLegacy()
+            ? $this->mismatch($request, RequestHeader::METHOD, $message->method, false)
+                ?? $this->mismatch($request, RequestHeader::NAME, $message->name(), false)
+            : $this->mismatch($request, RequestHeader::PROTOCOL_VERSION, $message->meta()[MetaKey::PROTOCOL_VERSION->value] ?? null, true)
+                ?? $this->mismatch($request, RequestHeader::METHOD, $message->method, true)
+                ?? $this->mismatch($request, RequestHeader::NAME, $message->name(), $message->requiresName());
 
         if ($mismatch === null) {
             return $next($request);
