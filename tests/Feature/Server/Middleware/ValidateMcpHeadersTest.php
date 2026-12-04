@@ -176,6 +176,33 @@ it('encodes a decoded name header carrying control characters in the mismatch me
     expect($response->json('error.message'))->toBe('Header mismatch: The [Mcp-Name] header value [=?base64?'.base64_encode("a\nb")."?=] does not match the request body value [{$message['params']['name']}].");
 });
 
+it('validates the name header of task requests against the task id', function (string $method): void {
+    $message = [
+        'jsonrpc' => '2.0',
+        'id' => 7,
+        'method' => $method,
+        'params' => ['taskId' => 'task-123', '_meta' => protocolMeta()],
+    ];
+
+    expect(mcpHeaders($message))->toHaveKey('Mcp-Name', 'task-123');
+
+    $this->postJson('test-mcp', $message, mcpHeaders($message))
+        ->assertStatus(404)
+        ->assertJsonPath('error.code', -32601);
+
+    $this->postJson('test-mcp', $message, [...mcpHeaders($message), 'Mcp-Name' => 'task-456'])
+        ->assertStatus(400)
+        ->assertJsonPath('error.code', -32020)
+        ->assertJsonPath('error.message', 'Header mismatch: The [Mcp-Name] header value [task-456] does not match the request body value [task-123].');
+
+    $headers = mcpHeaders($message);
+    unset($headers['Mcp-Name']);
+
+    $this->postJson('test-mcp', $message, $headers)
+        ->assertStatus(400)
+        ->assertJsonPath('error.message', 'Header mismatch: The [Mcp-Name] header is required.');
+})->with(['tasks/get', 'tasks/update', 'tasks/cancel']);
+
 it('does not require a name header for methods without a named target', function (): void {
     $message = listToolsMessage();
 
@@ -256,6 +283,28 @@ it('skips header validation for a legacy request without protocol metadata', fun
     $response->assertStatus(200);
 
     expect($response->json('result.tools'))->not->toBeEmpty();
+});
+
+it('rejects a legacy request whose method or name headers do not match the body', function (array $headers, string $error): void {
+    $message = callToolMessage();
+    unset($message['params']['_meta']);
+
+    $response = $this->postJson('test-mcp', $message, [...$headers, 'MCP-Protocol-Version' => '2025-11-25']);
+
+    $response->assertStatus(400);
+
+    expect($response->json('error'))->toEqual(['code' => -32020, 'message' => $error]);
+})->with([
+    'name' => [['Mcp-Method' => 'tools/call', 'Mcp-Name' => 'other-tool'], 'Header mismatch: The [Mcp-Name] header value [other-tool] does not match the request body value [say-hi-tool].'],
+    'method' => [['Mcp-Method' => 'tools/list'], 'Header mismatch: The [Mcp-Method] header value [tools/list] does not match the request body value [tools/call].'],
+]);
+
+it('serves a legacy request whose method and name headers match the body', function (): void {
+    $message = callToolMessage();
+    unset($message['params']['_meta']);
+
+    $this->postJson('test-mcp', $message, ['Mcp-Method' => 'tools/call', 'Mcp-Name' => 'say-hi-tool'])
+        ->assertOk()->assertJsonPath('result.content.0.text', 'Hello, John Doe!');
 });
 
 it('serves tools after the legacy initialize handshake', function (string $version, bool $withHeader): void {
