@@ -7,12 +7,15 @@ namespace Laravel\Mcp\Server\Http\Controllers;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Events\Dispatcher;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Laravel\Mcp\Server\Registrar;
+use Laravel\Passport\Passport;
+use ReflectionMethod;
 use Throwable;
 
 class OAuthRegisterController
@@ -66,6 +69,7 @@ class OAuthRegisterController
         }
 
         $validated = $validator->validated();
+        $validated['redirect_uris'] = array_values($validated['redirect_uris']);
 
         if (class_exists('Laravel\Passport\ClientRepository') === false) {
             return response()->json([
@@ -79,6 +83,12 @@ class OAuthRegisterController
         );
 
         try {
+            $statelessClient = $this->statelessClientModel($clients);
+
+            if ($statelessClient instanceof Model) {
+                return $this->registerStatelessClient($clients, $statelessClient, $validated);
+            }
+
             $client = $clients->createAuthorizationCodeGrantClient(
                 name: $this->resolveClientName($validated),
                 redirectUris: $validated['redirect_uris'],
@@ -109,6 +119,88 @@ class OAuthRegisterController
         ], 201);
     }
 
+    protected function statelessClientModel(mixed $clients): ?Model
+    {
+        if (! config('mcp.stateless_clients', true)
+            || ! method_exists($clients, 'createStatelessAuthorizationCodeGrantClient')
+            || $this->customizesClientCreation($clients)
+            || ! class_exists(Passport::class)
+            || ! Passport::$clientUuids) {
+            return null;
+        }
+
+        $client = Passport::client();
+        $columns = array_column($client->getConnection()->getSchemaBuilder()->getColumns($client->getTable()), null, 'name');
+
+        if (! isset($columns['grant_types'])
+            || $this->hasDefaultClientScopes($client, $columns['scopes']['default'] ?? null)
+            || $this->hasClientCreationListeners($client)) {
+            return null;
+        }
+
+        return $client;
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     */
+    protected function registerStatelessClient(mixed $clients, Model $client, array $validated): JsonResponse
+    {
+        $supported = $this->supportedMetadataColumns($client);
+        $metadata = array_filter(Arr::only($validated, $supported));
+
+        $clientId = $clients->createStatelessAuthorizationCodeGrantClient(
+            $this->resolveClientName($validated),
+            $validated['redirect_uris'],
+            $metadata,
+        );
+
+        return response()->json([
+            'client_id' => (string) $clientId,
+            'grant_types' => ['authorization_code', 'refresh_token'],
+            'response_types' => ['code'],
+            'redirect_uris' => $validated['redirect_uris'],
+            'scope' => Registrar::OAUTH_SCOPE,
+            'token_endpoint_auth_method' => 'none',
+            ...array_filter($client->forceFill($metadata)->only($supported)),
+        ], 201);
+    }
+
+    protected function customizesClientCreation(object|string $clients): bool
+    {
+        return collect(['createAuthorizationCodeGrantClient', 'create'])->contains(
+            fn (string $method): bool => (new ReflectionMethod($clients, $method))->class !== 'Laravel\Passport\ClientRepository'
+        );
+    }
+
+    protected function hasDefaultClientScopes(Model $client, mixed $default): bool
+    {
+        if (($client->getAttributes()['scopes'] ?? null) !== null) {
+            return true;
+        }
+
+        if (! is_string($default)) {
+            return false;
+        }
+
+        return ! in_array(strtolower(Str::before(trim($default, " \t\n\r()"), '::')), ['', 'null'], true);
+    }
+
+    protected function hasClientCreationListeners(Model $client): bool
+    {
+        $dispatcher = $client::getEventDispatcher();
+
+        if (! $dispatcher instanceof Dispatcher) {
+            return false;
+        }
+
+        $listeners = $dispatcher->getRawListeners();
+
+        return collect(['creating', 'saving'])->contains(
+            fn (string $event): bool => ($listeners["eloquent.{$event}: ".$client::class] ?? []) !== []
+        );
+    }
+
     protected function grantMcpScope(mixed $client): void
     {
         if (! $client instanceof Model) {
@@ -134,8 +226,7 @@ class OAuthRegisterController
             return [];
         }
 
-        $columns = $client->getConnection()->getSchemaBuilder()->getColumnListing($client->getTable());
-        $supported = array_intersect(['logo_uri', 'client_uri'], $columns);
+        $supported = $this->supportedMetadataColumns($client);
         $metadata = array_filter(Arr::only($validated, $supported));
 
         if ($metadata !== []) {
@@ -143,6 +234,16 @@ class OAuthRegisterController
         }
 
         return array_filter($client->only($supported));
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    protected function supportedMetadataColumns(Model $client): array
+    {
+        $columns = $client->getConnection()->getSchemaBuilder()->getColumnListing($client->getTable());
+
+        return array_values(array_intersect(['logo_uri', 'client_uri'], $columns));
     }
 
     /**
