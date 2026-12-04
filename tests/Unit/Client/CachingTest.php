@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Laravel\Mcp\Client;
 use Laravel\Mcp\Client\ResponseCache;
+use Laravel\Mcp\Client\Schema\ClientCapabilities;
 use Tests\Fixtures\Client\FakeTransport;
 
 function resourceResponse(string $text, string $resultType = 'complete'): string
@@ -237,4 +238,26 @@ it('keeps caching through a serialize round-trip', function (): void {
         ->toBeInstanceOf(ResponseCache::class)
         ->store->toBe('array')
         ->for->toBe('tenant-a');
+});
+
+it('separates cached resources by advertised capabilities', function (): void {
+    foreach ([false, true] as $forms) {
+        $transport = new FakeTransport;
+        $transport->negotiates = true;
+        $transport->responses[] = discoverResponse();
+        $text = $forms ? 'interactive' : 'plain';
+        $transport->responses[] = resourceResponse($text);
+        $client = (new Client($transport))->withCache()->withCapabilities(new ClientCapabilities(elicitationForm: $forms));
+
+        expect($client->readResource('file://a')->content())->toBe($text)
+            ->and($client->readResource('file://a')->content())->toBe($text)
+            ->and($transport->sent)->toHaveCount(2);
+
+        $freshTransport = new FakeTransport;
+        $fresh = (new Client($freshTransport))->withCache()->withCapabilities(new ClientCapabilities(elicitationForm: $forms));
+
+        expect($fresh->readResource('file://a')->content())->toBe($text)
+            ->and($freshTransport->sent)->toBeEmpty()
+            ->and($freshTransport->connected)->toBeFalse();
+    }
 });

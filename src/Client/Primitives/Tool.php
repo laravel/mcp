@@ -78,13 +78,14 @@ class Tool
 
     /**
      * @param  array<string, mixed>  $arguments
+     * @param  array<string, mixed>|null  $inputResponses
      */
-    public function call(array $arguments = []): ToolResult
+    public function call(array $arguments = [], ?string $requestState = null, ?array $inputResponses = null): ToolResult
     {
         if (! $this->client instanceof Client) {
             throw new ClientException("Tool [{$this->name}] is not bound to a client.");
         }
 
-        return $this->client->callTool($this, $arguments);
+        return $this->client->callTool($this, $arguments, $requestState, $inputResponses);
     }
 }

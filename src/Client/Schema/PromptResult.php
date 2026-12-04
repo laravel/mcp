@@ -12,12 +12,16 @@ class PromptResult implements Stringable
 {
     /**
      * @param  array<int, array<string, mixed>>  $messages
+     * @param  array<string, mixed>|null  $inputRequests
      * @param  array<string, mixed>|null  $meta
      */
     public function __construct(
         public array $messages,
         public ?string $description = null,
         public ?array $meta = null,
+        public ?array $inputRequests = null,
+        public ?string $requestState = null,
+        public string $resultType = 'complete',
     ) {
         //
     }
@@ -40,6 +44,9 @@ class PromptResult implements Stringable
             messages: array_values(array_filter($messages, is_array(...))),
             description: $description,
             meta: is_array($meta) ? $meta : null,
+            inputRequests: $result['inputRequests'] ?? null,
+            requestState: $result['requestState'] ?? null,
+            resultType: $result['resultType'] ?? 'complete',
         );
     }
 
