@@ -1403,6 +1403,55 @@ it('falls back to stored clients when the client repository customizes client cr
     expect($repository->statelessCalled)->toBeFalse();
 });
 
+it('falls back to stored clients when the client repository customizes the create method', function (): void {
+    prepareStatelessRegistration();
+    $repository = new class extends ClientRepository
+    {
+        public bool $statelessCalled = false;
+
+        public function createStatelessAuthorizationCodeGrantClient(string $name, array $redirectUris, array $attributes = []): string
+        {
+            $this->statelessCalled = true;
+
+            return 'sc_1';
+        }
+
+        protected function create(string $name, array $grantTypes, array $redirectUris = []): stdClass
+        {
+            return (object) ['id' => 'custom-client-id', 'grant_types' => $grantTypes, 'redirect_uris' => $redirectUris];
+        }
+    };
+    app()->instance(ClientRepository::class, $repository);
+
+    $this->postJson('/oauth/register', [
+        'redirect_uris' => ['http://localhost:3000/callback'],
+    ])->assertCreated()->assertJsonPath('client_id', 'test-client-id');
+
+    expect($repository->statelessCalled)->toBeFalse();
+});
+
+it('falls back to stored clients when the client model has creation listeners', function (string $event): void {
+    $repository = prepareStatelessRegistration();
+    Client::{$event}(fn (): null => null);
+
+    $this->postJson('/oauth/register', [
+        'redirect_uris' => ['http://localhost:3000/callback'],
+    ])->assertCreated()->assertJsonPath('client_id', 'test-client-id');
+
+    expect($repository->calls)->toBe([]);
+})->with(['creating', 'saving']);
+
+it('uses stateless clients when only wildcard model listeners are registered', function (): void {
+    $repository = prepareStatelessRegistration();
+    app('events')->listen('eloquent.*', fn (): null => null);
+
+    $this->postJson('/oauth/register', [
+        'redirect_uris' => ['http://localhost:3000/callback'],
+    ])->assertCreated()->assertJsonPath('client_id', 'sc_1');
+
+    expect($repository->calls)->toHaveCount(1);
+});
+
 it('detects database scope defaults across drivers', function (string $default, bool $expected): void {
     ensureMockClientRepository();
 
@@ -1423,6 +1472,8 @@ it('detects database scope defaults across drivers', function (string $default, 
     'quoted' => ["'[]'", true],
     'sql server' => ["('[]')", true],
     'postgres' => ["'[]'::json", true],
+    'mysql expression' => ['(json_array())', true],
+    'mysql charset literal' => ["_utf8mb4'[]'", true],
 ]);
 
 it('returns a server error when the stateless client cannot be created', function (): void {
