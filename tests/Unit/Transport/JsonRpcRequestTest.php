@@ -245,6 +245,9 @@ it('mirrors the named target into a header', function (string $method, string $k
     ['tools/call', 'name', 'get_weather'],
     ['prompts/get', 'name', 'summarize'],
     ['resources/read', 'uri', 'file:///projects/myapp/config.json'],
+    ['tasks/get', 'taskId', '786512e2-9e0d-44bd-8f29-789f320fe840'],
+    ['tasks/update', 'taskId', '786512e2-9e0d-44bd-8f29-789f320fe840'],
+    ['tasks/cancel', 'taskId', '786512e2-9e0d-44bd-8f29-789f320fe840'],
 ]);
 
 it('encodes a mirrored name that is not header safe', function (): void {
