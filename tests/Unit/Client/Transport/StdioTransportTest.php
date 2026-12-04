@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 use Laravel\Mcp\Client\Exceptions\TimeoutException;
 use Laravel\Mcp\Client\Transport\StdioTransport;
+use Laravel\Mcp\Exceptions\ClientException;
+use Symfony\Component\Process\Process;
 
 it('times a response from its request, not from the last output of the server', function (): void {
-    $transport = new StdioTransport(PHP_BINARY, [__DIR__.'/../../../Fixtures/Client/echo-server.php']);
+    $transport = new StdioTransport(PHP_BINARY, ['-r', 'while (($line = fgets(STDIN)) !== false) { echo $line; }']);
     $transport->setTimeoutSeconds(10.0);
     $transport->connect();
 
@@ -47,4 +49,55 @@ it('waits for as long as it takes when the timeout is zero', function (): void {
     expect($transport->receive())->toBe("slow\n");
 
     $transport->disconnect();
+});
+
+it('keeps output the server writes between requests', function (): void {
+    $transport = new StdioTransport(PHP_BINARY, ['-r', 'while (($line = fgets(STDIN)) !== false) { echo $line; usleep(100000); echo "late\n"; }']);
+    $transport->setTimeoutSeconds(10.0);
+    $transport->connect();
+
+    $transport->send('first');
+
+    expect($transport->receive())->toBe("first\n");
+
+    usleep(500_000);
+
+    $transport->send('second');
+
+    expect($transport->receive())->toBe("late\n")
+        ->and($transport->receive())->toBe("second\n");
+
+    $transport->disconnect();
+});
+
+it('does not keep the output it has already returned', function (): void {
+    $transport = new class(PHP_BINARY, ['-r', 'while (($line = fgets(STDIN)) !== false) { fwrite(STDERR, "log\n"); echo $line; }']) extends StdioTransport
+    {
+        public function process(): ?Process
+        {
+            return $this->process;
+        }
+    };
+    $transport->setTimeoutSeconds(10.0);
+    $transport->connect();
+
+    foreach (['first', 'second'] as $message) {
+        $transport->send($message);
+
+        expect($transport->receive())->toBe("{$message}\n")
+            ->and($transport->process()?->getOutput())->toBe('')
+            ->and($transport->process()?->getErrorOutput())->toBe('');
+    }
+
+    $transport->disconnect();
+});
+
+it('reports the stderr of a server that exits before answering', function (): void {
+    $transport = new StdioTransport(PHP_BINARY, ['-r', 'fwrite(STDERR, "boom"); echo "partial";']);
+    $transport->setTimeoutSeconds(10.0);
+    $transport->connect();
+    $transport->send('hello');
+
+    expect(fn (): string => $transport->receive())
+        ->toThrow(ClientException::class, 'closed its output before sending a complete response. stderr: boom');
 });
