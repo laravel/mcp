@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Mcp\Server;
 
+use Closure;
 use Illuminate\Container\Container;
 use Illuminate\Support\Collection;
 use InvalidArgumentException;
@@ -28,6 +29,7 @@ class ServerContext
      * @param  array<int, Resource|string>  $resources
      * @param  array<int, Prompt|string>  $prompts
      * @param  array<int, Skill|class-string<Skill>|string>  $skills
+     * @param  (Closure(Subscription): iterable<mixed>)|null  $subscriptions
      */
     public function __construct(
         public array $supportedProtocolVersions,
@@ -41,6 +43,7 @@ class ServerContext
         protected array $prompts,
         public ?HeaderBag $headers = null,
         protected array $skills = [],
+        protected ?Closure $subscriptions = null,
     ) {
         //
     }
@@ -180,7 +183,30 @@ class ServerContext
 
     public function hasCapability(string $capability): bool
     {
-        return array_key_exists($capability, $this->serverCapabilities);
+        if (! str_contains($capability, '.')) {
+            return array_key_exists($capability, $this->serverCapabilities);
+        }
+
+        return data_get($this->serverCapabilities, $capability) === true;
+    }
+
+    public function streamsSubscriptions(): bool
+    {
+        return $this->subscriptions instanceof Closure;
+    }
+
+    /**
+     * The notifications the server delivers on an open subscriptions/listen stream.
+     *
+     * @return iterable<mixed>
+     */
+    public function notificationsFor(Subscription $subscription): iterable
+    {
+        if (! $this->subscriptions instanceof Closure) {
+            return [];
+        }
+
+        return ($this->subscriptions)($subscription);
     }
 
     /**

@@ -42,11 +42,13 @@ use Laravel\Mcp\Server\Prompt;
 use Laravel\Mcp\Server\Resource;
 use Laravel\Mcp\Server\ServerContext;
 use Laravel\Mcp\Server\Skill;
+use Laravel\Mcp\Server\Subscription;
 use Laravel\Mcp\Server\Testing\PendingTestResponse;
 use Laravel\Mcp\Server\Testing\TestListResponse;
 use Laravel\Mcp\Server\Testing\TestResponse;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Transport\HttpTransport;
+use Laravel\Mcp\Server\Transport\StdioTransport;
 use Laravel\Mcp\Transport\JsonRpcNotification;
 use Laravel\Mcp\Transport\JsonRpcRequest;
 use Laravel\Mcp\Transport\JsonRpcResponse;
@@ -291,7 +293,22 @@ abstract class Server
             prompts: $this->prompts,
             headers: $this->transport instanceof HttpTransport ? $this->transport->headers() : null,
             skills: $this->skills,
+            subscriptions: $this->transport instanceof StdioTransport ? null : $this->subscriptions(...),
         );
+    }
+
+    /**
+     * The notifications to deliver on an open subscriptions/listen stream.
+     *
+     * Only notifications the client requested and the server declared through its
+     * capabilities (e.g. "tools.listChanged") are delivered. The stream closes once
+     * the iterable is exhausted. Over stdio the stream is always closed immediately.
+     *
+     * @return iterable<Response>
+     */
+    protected function subscriptions(Subscription $subscription): iterable
+    {
+        return [];
     }
 
     /**
