@@ -42,6 +42,53 @@
     <link href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600" rel="stylesheet" />
 
     @vite(['resources/css/app.css'])
+
+    {{-- Fallback colors for applications without the starter kit theme tokens... --}}
+    <style>
+        @layer theme, base, components, utilities;
+
+        html {
+            --mcp-background: oklch(1 0 0);
+            --mcp-foreground: oklch(0.145 0 0);
+            --mcp-primary: oklch(0.205 0 0);
+            --mcp-primary-foreground: oklch(0.985 0 0);
+            --mcp-muted: oklch(0.97 0 0);
+            --mcp-muted-foreground: oklch(0.556 0 0);
+            --mcp-border: oklch(0.922 0 0);
+            --mcp-ring: oklch(0.87 0 0);
+        }
+
+        html.dark {
+            --mcp-background: oklch(0.145 0 0);
+            --mcp-foreground: oklch(0.985 0 0);
+            --mcp-primary: oklch(0.985 0 0);
+            --mcp-primary-foreground: oklch(0.205 0 0);
+            --mcp-muted: oklch(0.269 0 0);
+            --mcp-muted-foreground: oklch(0.708 0 0);
+            --mcp-border: oklch(0.269 0 0);
+            --mcp-ring: oklch(0.439 0 0);
+        }
+
+        @layer utilities {
+            .bg-background { background-color: var(--color-background, var(--mcp-background)); }
+            .bg-card { background-color: var(--color-card, var(--mcp-background)); }
+            .bg-muted\/50 { background-color: color-mix(in oklab, var(--color-muted, var(--mcp-muted)) 50%, transparent); }
+            .bg-primary { background-color: var(--color-primary, var(--mcp-primary)); }
+            .bg-primary\/10 { background-color: color-mix(in oklab, var(--color-primary, var(--mcp-primary)) 10%, transparent); }
+            .text-foreground { color: var(--color-foreground, var(--mcp-foreground)); }
+            .text-card-foreground { color: var(--color-card-foreground, var(--mcp-foreground)); }
+            .text-muted-foreground { color: var(--color-muted-foreground, var(--mcp-muted-foreground)); }
+            .text-primary { color: var(--color-primary, var(--mcp-primary)); }
+            .text-primary-foreground { color: var(--color-primary-foreground, var(--mcp-primary-foreground)); }
+            .border { border-color: var(--color-border, var(--mcp-border)); }
+            .border-input { border-color: var(--color-input, var(--mcp-border)); }
+            .ring-offset-background { --tw-ring-offset-color: var(--color-background, var(--mcp-background)); }
+            .focus-visible\:ring-ring:focus-visible { --tw-ring-color: var(--color-ring, var(--mcp-ring)); }
+            .hover\:bg-accent:hover { background-color: var(--color-accent, var(--mcp-muted)); }
+            .hover\:text-accent-foreground:hover { color: var(--color-accent-foreground, var(--mcp-primary)); }
+            .hover\:bg-primary\/90:hover { background-color: color-mix(in oklab, var(--color-primary, var(--mcp-primary)) 90%, transparent); }
+        }
+    </style>
 </head>
 <body class="font-sans antialiased bg-background text-foreground">
 <div class="min-h-screen flex items-center justify-center p-4">

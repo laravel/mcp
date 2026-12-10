@@ -67,3 +67,25 @@ it('escapes the redirect uri', function (): void {
 
     expect($html)->not->toContain('<script>alert(1)</script>');
 });
+
+it('falls back to built-in colors for every theme color it uses', function (): void {
+    $this->withoutVite();
+
+    $html = renderAuthorize(Request::create('/oauth/authorize'), scopes: [(object) ['description' => 'Use MCP']]);
+
+    preg_match_all('/class="([^"]*)"/', $html, $matches);
+
+    $themeClasses = collect($matches[1])
+        ->flatMap(fn (string $classes): array => preg_split('/\s+/', $classes, -1, PREG_SPLIT_NO_EMPTY))
+        ->filter(fn (string $class): bool => preg_match('/-(background|foreground|card|primary|muted|accent|input|ring)(\/\d+)?$/', $class) === 1)
+        ->unique()
+        ->values();
+
+    expect($themeClasses)->not->toBeEmpty();
+
+    foreach ($themeClasses as $class) {
+        $selector = '.'.addcslashes($class, ':/');
+
+        expect($html)->toMatch('/'.preg_quote($selector, '/').'(:[a-z-]+)? \{[^}]*var\(--color-[a-z-]+, var\(--mcp-/');
+    }
+});
