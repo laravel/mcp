@@ -16,4 +16,13 @@ class ClientRepository
             'redirect_uris' => $redirectUris,
         ];
     }
+
+    protected function create(string $name, array $grantTypes, array $redirectUris = []): stdClass
+    {
+        return (object) [
+            'id' => 'test-client-id',
+            'grant_types' => $grantTypes,
+            'redirect_uris' => $redirectUris,
+        ];
+    }
 }
