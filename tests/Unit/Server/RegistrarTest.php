@@ -1439,7 +1439,7 @@ it('falls back to stored clients when the client model has creation listeners', 
     ])->assertCreated()->assertJsonPath('client_id', 'test-client-id');
 
     expect($repository->calls)->toBe([]);
-})->with(['creating', 'saving']);
+})->with(['creating', 'created', 'saving', 'saved']);
 
 it('uses stateless clients when only wildcard model listeners are registered', function (): void {
     $repository = prepareStatelessRegistration();

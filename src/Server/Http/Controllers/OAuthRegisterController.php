@@ -196,7 +196,7 @@ class OAuthRegisterController
 
         $listeners = $dispatcher->getRawListeners();
 
-        return collect(['creating', 'saving'])->contains(
+        return collect(['creating', 'created', 'saving', 'saved'])->contains(
             fn (string $event): bool => ($listeners["eloquent.{$event}: ".$client::class] ?? []) !== []
         );
     }
