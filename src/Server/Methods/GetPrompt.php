@@ -14,6 +14,7 @@ use Laravel\Mcp\Server\Contracts\Method;
 use Laravel\Mcp\Server\Methods\Concerns\InteractsWithResponses;
 use Laravel\Mcp\Server\Methods\Concerns\ResolvesPrompts;
 use Laravel\Mcp\Server\Prompt;
+use Laravel\Mcp\Server\Prompts\Argument;
 use Laravel\Mcp\Server\ServerContext;
 use Laravel\Mcp\Transport\JsonRpcRequest;
 use Laravel\Mcp\Transport\JsonRpcResponse;
@@ -38,12 +39,37 @@ class GetPrompt implements Method
             throw new JsonRpcException($invalidArgumentException->getMessage(), -32602, $request->id);
         }
 
+        $this->ensureRequiredArgumentsArePresent($prompt, $request);
+
         // @phpstan-ignore-next-line
         $response = $this->callHandler(fn (): mixed => Container::getInstance()->call([$prompt, 'handle']), $request);
 
         return is_iterable($response)
             ? $this->toJsonRpcStreamedResponse($request, $response, $this->serializable($prompt))
             : $this->toJsonRpcResponse($request, $response, $this->serializable($prompt));
+    }
+
+    /**
+     * @throws JsonRpcException
+     */
+    protected function ensureRequiredArgumentsArePresent(Prompt $prompt, JsonRpcRequest $request): void
+    {
+        $arguments = $request->get('arguments');
+        $arguments = is_array($arguments) ? $arguments : [];
+
+        $missing = collect($prompt->arguments())
+            ->filter(fn (Argument $argument): bool => $argument->required)
+            ->reject(fn (Argument $argument): bool => isset($arguments[$argument->name]))
+            ->map(fn (Argument $argument): string => $argument->name)
+            ->values();
+
+        if ($missing->isNotEmpty()) {
+            throw new JsonRpcException(
+                "Invalid params: Missing required arguments [{$missing->implode(', ')}] for prompt [{$prompt->name()}].",
+                -32602,
+                $request->id,
+            );
+        }
     }
 
     /**

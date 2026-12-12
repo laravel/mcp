@@ -7,6 +7,7 @@ use Laravel\Mcp\ResponseFactory;
 use Laravel\Mcp\Schema\Implementation;
 use Laravel\Mcp\Server\Methods\GetPrompt;
 use Laravel\Mcp\Server\Prompt;
+use Laravel\Mcp\Server\Prompts\Argument;
 use Laravel\Mcp\Server\ServerContext;
 use Laravel\Mcp\Transport\JsonRpcRequest;
 use Laravel\Mcp\Transport\JsonRpcResponse;
@@ -456,4 +457,85 @@ it('returns embedded resources in prompt messages', function (): void {
             ],
         ],
     ]);
+});
+
+class GreetUserPrompt extends Prompt
+{
+    public function arguments(): array
+    {
+        return [
+            new Argument('name', 'The name of the user to greet.', required: true),
+            new Argument('tone', 'The tone of the greeting.'),
+        ];
+    }
+
+    public function handle(): Response
+    {
+        return Response::text('Say hello to the user.');
+    }
+}
+
+it('rejects a prompt request that is missing a required argument', function (array $arguments): void {
+    $request = JsonRpcRequest::from([
+        'jsonrpc' => '2.0',
+        'id' => 1,
+        'method' => 'prompts/get',
+        'params' => [
+            'name' => 'greet-user-prompt',
+            'arguments' => $arguments,
+        ],
+    ]);
+
+    $context = new ServerContext(
+        supportedProtocolVersions: ['2025-03-26'],
+        serverCapabilities: [],
+        implementation: new Implementation('Test Server', '1.0.0'),
+        instructions: 'Test instructions',
+        maxPaginationLength: 50,
+        defaultPaginationLength: 10,
+        tools: [],
+        resources: [],
+        prompts: [GreetUserPrompt::class],
+    );
+
+    try {
+        (new GetPrompt)->handle($request, $context);
+
+        $this->fail('Expected a JsonRpcException to be thrown.');
+    } catch (JsonRpcException $jsonRpcException) {
+        expect($jsonRpcException->getCode())->toBe(-32602)
+            ->and($jsonRpcException->getMessage())->toBe('Invalid params: Missing required arguments [name] for prompt [greet-user-prompt].');
+    }
+})->with([
+    'no arguments' => [[]],
+    'only optional arguments' => [['tone' => 'casual']],
+    'null value' => [['name' => null]],
+]);
+
+it('passes a prompt request that includes every required argument', function (): void {
+    $request = JsonRpcRequest::from([
+        'jsonrpc' => '2.0',
+        'id' => 1,
+        'method' => 'prompts/get',
+        'params' => [
+            'name' => 'greet-user-prompt',
+            'arguments' => ['name' => 'Taylor'],
+        ],
+    ]);
+
+    $context = new ServerContext(
+        supportedProtocolVersions: ['2025-03-26'],
+        serverCapabilities: [],
+        implementation: new Implementation('Test Server', '1.0.0'),
+        instructions: 'Test instructions',
+        maxPaginationLength: 50,
+        defaultPaginationLength: 10,
+        tools: [],
+        resources: [],
+        prompts: [GreetUserPrompt::class],
+    );
+
+    $payload = (new GetPrompt)->handle($request, $context)->toArray();
+
+    expect($payload['result']['messages'][0]['content']['text'])->toBe('Say hello to the user.');
 });
