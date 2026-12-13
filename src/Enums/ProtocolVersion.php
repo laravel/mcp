@@ -22,20 +22,6 @@ enum ProtocolVersion: string
         };
     }
 
-    public function supportsInputRequests(): bool
-    {
-        return $this->handshake() === ProtocolHandshake::Discovery;
-    }
-
-    /** @return list<string> */
-    public static function inputRequestsSupported(): array
-    {
-        return array_values(array_map(
-            fn (self $version): string => $version->value,
-            array_filter(self::cases(), fn (self $version): bool => $version->supportsInputRequests()),
-        ));
-    }
-
     /** @return list<string> */
     public static function serverSupported(): array
     {

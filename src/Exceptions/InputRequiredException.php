@@ -9,7 +9,6 @@ use Illuminate\Support\Arr;
 use InvalidArgumentException;
 use Laravel\Mcp\Enums\ClientCapability;
 use Laravel\Mcp\Enums\ErrorCode;
-use Laravel\Mcp\Enums\MetaKey;
 use Laravel\Mcp\Enums\ProtocolVersion;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Transport\JsonRpcRequest;
@@ -91,22 +90,14 @@ class InputRequiredException extends Exception
      */
     protected function assertProtocolSupportsInputRequests(JsonRpcRequest $request): void
     {
-        $requested = ($request->meta() ?? [])[MetaKey::PROTOCOL_VERSION->value] ?? null;
-
-        if (is_string($requested) && ProtocolVersion::tryFrom($requested)?->supportsInputRequests()) {
+        if (! $request->isLegacy()) {
             return;
         }
 
-        $supported = ProtocolVersion::inputRequestsSupported();
-
         throw new JsonRpcException(
-            sprintf('This request requires additional input, which needs protocol version [%s].', implode(', ', $supported)),
-            ErrorCode::UNSUPPORTED_PROTOCOL_VERSION->value,
+            sprintf('This request requires additional input, which needs protocol version [%s] or later.', ProtocolVersion::V2026_07_28->value),
+            ErrorCode::INVALID_REQUEST->value,
             $request->id,
-            [
-                'supported' => $supported,
-                'requested' => $requested,
-            ],
         );
     }
 

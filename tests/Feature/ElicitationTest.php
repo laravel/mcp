@@ -276,26 +276,23 @@ it('reports a missing client capability as a protocol error', function (string $
     'tool enabled sampling' => [SamplingWithToolsTool::class, ['sampling' => []], ['sampling' => ['tools' => []]]],
 ]);
 
-it('refuses input requests from clients on an older protocol version', function (array $meta, ?string $requested): void {
+it('refuses input requests from legacy clients', function (): void {
     $inputRequiredException = new InputRequiredException([
         'name' => ['method' => 'elicitation/create', 'params' => ['mode' => 'form', 'message' => 'Name', 'requestedSchema' => ['type' => 'object']]],
     ]);
 
     try {
-        $inputRequiredException->toJsonRpcResponse(new JsonRpcRequest(id: 1, method: 'tools/call', params: ['name' => 'elicitation-tool', ...$meta]));
+        $inputRequiredException->toJsonRpcResponse(new JsonRpcRequest(id: 1, method: 'tools/call', params: ['name' => 'elicitation-tool']));
     } catch (JsonRpcException $jsonRpcException) {
-        expect($jsonRpcException->getCode())->toBe(ErrorCode::UNSUPPORTED_PROTOCOL_VERSION->value)
-            ->and($jsonRpcException->getMessage())->toBe('This request requires additional input, which needs protocol version [2026-07-28].')
-            ->and($jsonRpcException->data())->toBe(['supported' => ['2026-07-28'], 'requested' => $requested]);
+        expect($jsonRpcException->getCode())->toBe(ErrorCode::INVALID_REQUEST->value)
+            ->and($jsonRpcException->getMessage())->toBe('This request requires additional input, which needs protocol version [2026-07-28] or later.')
+            ->and($jsonRpcException->data())->toBeNull();
 
         return;
     }
 
     $this->fail('Expected the input request to be refused.');
-})->with([
-    'legacy' => [[], null],
-    'older version' => [['_meta' => [MetaKey::PROTOCOL_VERSION->value => '2025-11-25', MetaKey::CLIENT_CAPABILITIES->value => ['elicitation' => ['form' => []]]]], '2025-11-25'],
-]);
+});
 
 it('declares form elicitation, sampling and roots by default in tests', function (): void {
     ElicitationServer::tool(ElicitationTool::class)->assertInputRequired();
