@@ -15,9 +15,9 @@ return [
     | host or path of a URL. For example, both "https://*.example.com/*"
     | and "https://example.com/callback-*" are valid wildcard entries.
     |
-    | Wildcards in a URL are evaluated separately against the host and path
-    | components. A wildcard pattern without a path or query allows any.
-    | The scheme and port must match the OAuth client's redirect URI.
+    | Wildcards are matched against the host and the path separately, and a
+    | pattern with no path or query matches any. The scheme and port for
+    | a redirect URI must always match the configured pattern exactly.
     |
     */
 

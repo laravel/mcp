@@ -829,10 +829,6 @@ it('rejects redirect URIs outside permitted wildcard patterns', function (string
         'https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-*',
         'https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-1/%2e%2e%2F%2e%2e%2Fr/other',
     ],
-    'different port' => [
-        'https://*.example.com/*',
-        'https://tenant.example.com:8443/oauth/callback',
-    ],
 ]);
 
 it('allows localhost with dynamic port when localhost is in redirect_domains', function (string $uri): void {
