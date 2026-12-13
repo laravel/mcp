@@ -39,7 +39,7 @@ class GetPrompt implements Method
             throw new JsonRpcException($invalidArgumentException->getMessage(), -32602, $request->id);
         }
 
-        $this->ensureRequiredArgumentsArePresent($prompt, $request);
+        $this->validateRequiredArguments($prompt, $request);
 
         // @phpstan-ignore-next-line
         $response = $this->callHandler(fn (): mixed => Container::getInstance()->call([$prompt, 'handle']), $request);
@@ -49,10 +49,7 @@ class GetPrompt implements Method
             : $this->toJsonRpcResponse($request, $response, $this->serializable($prompt));
     }
 
-    /**
-     * @throws JsonRpcException
-     */
-    protected function ensureRequiredArgumentsArePresent(Prompt $prompt, JsonRpcRequest $request): void
+    protected function validateRequiredArguments(Prompt $prompt, JsonRpcRequest $request): void
     {
         $arguments = $request->get('arguments');
         $arguments = is_array($arguments) ? $arguments : [];
@@ -65,7 +62,7 @@ class GetPrompt implements Method
 
         if ($missing->isNotEmpty()) {
             throw new JsonRpcException(
-                "Invalid params: Missing required arguments [{$missing->implode(', ')}] for prompt [{$prompt->name()}].",
+                "Missing required arguments [{$missing->implode(', ')}] for prompt [{$prompt->name()}].",
                 -32602,
                 $request->id,
             );

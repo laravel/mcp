@@ -7,10 +7,10 @@ use Laravel\Mcp\ResponseFactory;
 use Laravel\Mcp\Schema\Implementation;
 use Laravel\Mcp\Server\Methods\GetPrompt;
 use Laravel\Mcp\Server\Prompt;
-use Laravel\Mcp\Server\Prompts\Argument;
 use Laravel\Mcp\Server\ServerContext;
 use Laravel\Mcp\Transport\JsonRpcRequest;
 use Laravel\Mcp\Transport\JsonRpcResponse;
+use Tests\Fixtures\GreetUserPrompt;
 use Tests\Fixtures\PromptWithResultMetaPrompt;
 use Tests\Fixtures\ReviewMyCodePrompt;
 use Tests\Fixtures\TellMeHiPrompt;
@@ -459,22 +459,6 @@ it('returns embedded resources in prompt messages', function (): void {
     ]);
 });
 
-class GreetUserPrompt extends Prompt
-{
-    public function arguments(): array
-    {
-        return [
-            new Argument('name', 'The name of the user to greet.', required: true),
-            new Argument('tone', 'The tone of the greeting.'),
-        ];
-    }
-
-    public function handle(): Response
-    {
-        return Response::text('Say hello to the user.');
-    }
-}
-
 it('rejects a prompt request that is missing a required argument', function (array $arguments): void {
     $request = JsonRpcRequest::from([
         'jsonrpc' => '2.0',
@@ -504,7 +488,7 @@ it('rejects a prompt request that is missing a required argument', function (arr
         $this->fail('Expected a JsonRpcException to be thrown.');
     } catch (JsonRpcException $jsonRpcException) {
         expect($jsonRpcException->getCode())->toBe(-32602)
-            ->and($jsonRpcException->getMessage())->toBe('Invalid params: Missing required arguments [name] for prompt [greet-user-prompt].');
+            ->and($jsonRpcException->getMessage())->toBe('Missing required arguments [name] for prompt [greet-user-prompt].');
     }
 })->with([
     'no arguments' => [[]],
