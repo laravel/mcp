@@ -53,13 +53,23 @@ jobs:
           tools: composer:v2
           coverage: ${{ (matrix.php == '8.6' || (matrix.os == 'windows-latest' && matrix.php == '8.5')) && 'none' || 'xdebug' }}
 
+      - name: Remove Pint
+        run: composer remove laravel/pint --dev --no-update
+        if: ${{ matrix.php == '8.2' }}
+
       - name: Install dependencies
         run: |
            composer update --prefer-dist --no-interaction --no-progress --with="illuminate/contracts:^${{ matrix.laravel }}"
 
       - name: Execute tests
         run: composer test
-        if: ${{ ! (matrix.php == '8.6' || (matrix.os == 'windows-latest' && matrix.php == '8.5')) }}
+        if: ${{ matrix.php != '8.2' && ! (matrix.php == '8.6' || (matrix.os == 'windows-latest' && matrix.php == '8.5')) }}
+
+      - name: Execute tests (no lint)
+        run: |
+          composer test:unit
+          composer test:types
+        if: ${{ matrix.php == '8.2' }}
 
       - name: Execute tests (no coverage)
         run: |
