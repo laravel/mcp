@@ -272,6 +272,33 @@ it('stops executing after the first tool error', function (): void {
         ->and($calls)->toBe([]);
 });
 
+it('answers a hidden tool the same way as an unknown one', function (): void {
+    $hiddenTool = new class extends Tool
+    {
+        protected string $name = 'hidden_tool';
+
+        public function shouldRegister(): bool
+        {
+            return false;
+        }
+
+        public function handle(Request $request): Response
+        {
+            return Response::text('secret');
+        }
+    };
+
+    $context = toolSearchContext([$hiddenTool]);
+    $executeTools = toolFromContext($context, 'execute_tools');
+
+    $text = fn (string $name): string => callContextTool($context, $executeTools, [
+        'calls' => [['name' => $name, 'arguments' => []]],
+    ])['payload']['results'][0]['content'][0]['text'];
+
+    expect($text('hidden_tool'))->toBe('Tool [hidden_tool] was not found in the catalog.')
+        ->and($text('no_such_tool'))->toBe('Tool [no_such_tool] was not found in the catalog.');
+});
+
 it('forwards nested tool notifications', function (): void {
     $context = toolSearchContext([StreamingTool::class]);
     $executeTools = toolFromContext($context, 'execute_tools');
