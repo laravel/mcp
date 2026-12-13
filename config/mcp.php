@@ -16,8 +16,8 @@ return [
     | and "https://example.com/callback-*" are valid wildcard entries.
     |
     | Wildcards in a URL are evaluated separately against the host and path
-    | components. For any wildcard pattern, the scheme, port, query, and
-    | fragment must all match the OAuth client's redirect URI exactly.
+    | components. A wildcard pattern without a path or query allows any.
+    | The scheme and port must match the OAuth client's redirect URI.
     |
     */
 

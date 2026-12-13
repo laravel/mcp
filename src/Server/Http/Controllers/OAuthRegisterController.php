@@ -220,10 +220,17 @@ class OAuthRegisterController
 
             $pattern = parse_url($domain);
 
-            return isset($pattern['host'], $redirect['host'])
-                && Str::is($pattern['host'], $redirect['host'])
-                && Str::is($pattern['path'] ?? '', $redirect['path'] ?? '')
-                && Arr::except($pattern, ['host', 'path']) === Arr::except($redirect, ['host', 'path']);
+            if (! isset($pattern['host'], $redirect['host'])) {
+                return false;
+            }
+
+            $path = $redirect['path'] ?? '';
+
+            return Str::is($pattern['host'], $redirect['host'], ignoreCase: true)
+                && Str::is($pattern['path'] ?? '*', $path)
+                && Str::is($pattern['query'] ?? '*', $redirect['query'] ?? '')
+                && preg_match('#(^|[/\\\\])\.\.?([/\\\\]|$)#', rawurldecode($path)) === 0
+                && Arr::except($pattern, ['host', 'path', 'query']) === Arr::except($redirect, ['host', 'path', 'query']);
         });
     }
 

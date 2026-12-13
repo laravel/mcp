@@ -784,6 +784,18 @@ it('registers concrete redirect URIs matching wildcard patterns', function (stri
         'https://*.example.com/callback-*',
         'https://tenant.example.com/callback-123',
     ],
+    'wildcard host without a path' => [
+        'https://*.example.com',
+        'https://tenant.example.com/oauth/callback',
+    ],
+    'wildcard path with a query' => [
+        'https://*.example.com/*',
+        'https://tenant.example.com/oauth/callback?state=1',
+    ],
+    'wildcard host in a different case' => [
+        'https://*.example.com/*',
+        'https://Tenant.Example.com/oauth/callback',
+    ],
 ]);
 
 it('rejects redirect URIs outside permitted wildcard patterns', function (string $domain, string $redirect): void {
@@ -808,6 +820,18 @@ it('rejects redirect URIs outside permitted wildcard patterns', function (string
     'configured path suffix appears only in the query' => [
         'https://example.com/callback-*/finish',
         'https://example.com/callback-123?next=/finish',
+    ],
+    'dot segments escape the wildcard path' => [
+        'https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-*',
+        'https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-1/../../r/other',
+    ],
+    'encoded dot segments escape the wildcard path' => [
+        'https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-*',
+        'https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-1/%2e%2e%2F%2e%2e%2Fr/other',
+    ],
+    'different port' => [
+        'https://*.example.com/*',
+        'https://tenant.example.com:8443/oauth/callback',
     ],
 ]);
 
