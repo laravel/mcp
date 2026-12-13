@@ -121,6 +121,11 @@ class ElicitationResource extends Resource
     }
 }
 
+function inputCapabilities(): array
+{
+    return ['elicitation' => ['form' => []], 'sampling' => [], 'roots' => []];
+}
+
 function elicitationMeta(array $elicitation = ['form' => []]): array
 {
     return [
@@ -130,7 +135,7 @@ function elicitationMeta(array $elicitation = ['form' => []]): array
 }
 
 it('elicits and accepts form input', function (): void {
-    ElicitationServer::tool(ElicitationTool::class)
+    ElicitationServer::withClientCapabilities(inputCapabilities())->tool(ElicitationTool::class)
         ->assertInputRequired()
         ->assertElicits('Your GitHub username')
         ->respond(['name' => 'octocat'])
@@ -139,7 +144,7 @@ it('elicits and accepts form input', function (): void {
 });
 
 it('exposes declined and cancelled form input', function (string $action, string $message): void {
-    ElicitationServer::tool(ElicitationTool::class)
+    ElicitationServer::withClientCapabilities(inputCapabilities())->tool(ElicitationTool::class)
         ->respond([], $action)
         ->assertHasErrors([$message]);
 })->with([
@@ -148,7 +153,7 @@ it('exposes declined and cancelled form input', function (string $action, string
 ]);
 
 it('keeps earlier answers across elicitation rounds', function (): void {
-    ElicitationServer::tool(MultiRoundElicitationTool::class)
+    ElicitationServer::withClientCapabilities(inputCapabilities())->tool(MultiRoundElicitationTool::class)
         ->assertElicits('First value')
         ->respond(['value' => 'one'])
         ->assertElicits('Second value')
@@ -189,19 +194,19 @@ it('round trips and integrity checks the request state', function (): void {
 });
 
 it('supports elicitation from generators', function (): void {
-    ElicitationServer::tool(StreamingElicitationTool::class)
+    ElicitationServer::withClientCapabilities(inputCapabilities())->tool(StreamingElicitationTool::class)
         ->assertInputRequired()
         ->respond(['release' => 'v2.0.0'])
         ->assertSee('Release v2.0.0');
 });
 
 it('supports elicitation from prompts and resources', function (): void {
-    ElicitationServer::prompt(ElicitationPrompt::class)
+    ElicitationServer::withClientCapabilities(inputCapabilities())->prompt(ElicitationPrompt::class)
         ->assertInputRequired()
         ->respond(['topic' => 'MRTR'])
         ->assertSee('Explain MRTR');
 
-    ElicitationServer::resource(ElicitationResource::class)
+    ElicitationServer::withClientCapabilities(inputCapabilities())->resource(ElicitationResource::class)
         ->assertInputRequired()
         ->respond(['locale' => 'en'])
         ->assertSee('Locale en');
@@ -294,14 +299,6 @@ it('refuses input requests from legacy clients', function (): void {
     $this->fail('Expected the input request to be refused.');
 });
 
-it('declares form elicitation, sampling and roots by default in tests', function (): void {
-    ElicitationServer::tool(ElicitationTool::class)->assertInputRequired();
-    ElicitationServer::tool(SamplingTool::class)->assertInputRequired();
-    ElicitationServer::tool(RootsTool::class)->assertInputRequired();
-    ElicitationServer::tool(SamplingWithToolsTool::class)
-        ->assertErrorCode(ErrorCode::MISSING_REQUIRED_CLIENT_CAPABILITY->value);
-});
-
 it('allows tool enabled sampling once the client declares it', function (): void {
     ElicitationServer::withClientCapabilities(['sampling' => ['tools' => []]])
         ->tool(SamplingWithToolsTool::class)
@@ -361,7 +358,7 @@ class SimultaneousInputsTool extends Tool
 }
 
 it('answers each simultaneous input request in turn', function (): void {
-    ElicitationServer::tool(SimultaneousInputsTool::class)
+    ElicitationServer::withClientCapabilities(inputCapabilities())->tool(SimultaneousInputsTool::class)
         ->assertInputRequired()
         ->respond(['value' => 'one'], key: 'first')
         ->assertInputRequired()
@@ -505,7 +502,7 @@ class SamplingWithToolsTool extends Tool
 it('runs a side effect once across elicitation rounds', function (): void {
     RememberingTool::$sideEffects = 0;
 
-    ElicitationServer::tool(RememberingTool::class)
+    ElicitationServer::withClientCapabilities(inputCapabilities())->tool(RememberingTool::class)
         ->assertInputRequired()
         ->respond(['ok' => true])
         ->assertSee('order-1 confirmed: yes');
@@ -516,7 +513,7 @@ it('runs a side effect once across elicitation rounds', function (): void {
 it('shares handler state between every request instance in a round', function (): void {
     SharedStateTool::$sideEffects = 0;
 
-    ElicitationServer::tool(SharedStateTool::class)
+    ElicitationServer::withClientCapabilities(inputCapabilities())->tool(SharedStateTool::class)
         ->assertInputRequired()
         ->respond(['ok' => true])
         ->assertSee('order-1 confirmed: yes');
@@ -608,7 +605,7 @@ it('ignores argument key order when binding the request state', function (): voi
 });
 
 it('requests a sampling turn', function (): void {
-    ElicitationServer::tool(SamplingTool::class)
+    ElicitationServer::withClientCapabilities(inputCapabilities())->tool(SamplingTool::class)
         ->assertInputRequired()
         ->respondWith([
             'role' => 'assistant',
@@ -620,7 +617,7 @@ it('requests a sampling turn', function (): void {
 });
 
 it('requests the client roots', function (): void {
-    ElicitationServer::tool(RootsTool::class)
+    ElicitationServer::withClientCapabilities(inputCapabilities())->tool(RootsTool::class)
         ->assertInputRequired()
         ->respondWith(['roots' => [['uri' => 'file:///app', 'name' => 'app']]], 'roots')
         ->assertSee('Roots: file:///app');
@@ -677,8 +674,8 @@ it('returns the given default when the elicitation was not accepted', function (
 });
 
 it('declines and cancels through the test helpers', function (): void {
-    ElicitationServer::tool(ElicitationTool::class)->decline()->assertHasErrors(['Declined']);
-    ElicitationServer::tool(ElicitationTool::class)->cancel()->assertHasErrors(['Cancelled']);
+    ElicitationServer::withClientCapabilities(inputCapabilities())->tool(ElicitationTool::class)->decline()->assertHasErrors(['Declined']);
+    ElicitationServer::withClientCapabilities(inputCapabilities())->tool(ElicitationTool::class)->cancel()->assertHasErrors(['Cancelled']);
 });
 
 class TwoInstanceElicitationTool extends Tool
@@ -726,7 +723,7 @@ class EnumElicitationTool extends Tool
 }
 
 it('keys each request instance separately within a round', function (): void {
-    ElicitationServer::tool(TwoInstanceElicitationTool::class)
+    ElicitationServer::withClientCapabilities(inputCapabilities())->tool(TwoInstanceElicitationTool::class)
         ->assertInputRequired()
         ->respond(['value' => 'first'])
         ->assertInputRequired()
@@ -735,7 +732,7 @@ it('keys each request instance separately within a round', function (): void {
 });
 
 it('validates accepted content against the requested schema', function (array $content, string $message): void {
-    ElicitationServer::tool(ElicitationTool::class)
+    ElicitationServer::withClientCapabilities(inputCapabilities())->tool(ElicitationTool::class)
         ->respond($content)
         ->assertHasErrors([$message]);
 })->with([
@@ -744,12 +741,12 @@ it('validates accepted content against the requested schema', function (array $c
 ]);
 
 it('rejects state that cannot be sealed as json', function (): void {
-    ElicitationServer::tool(UnserializableStateTool::class)
+    ElicitationServer::withClientCapabilities(inputCapabilities())->tool(UnserializableStateTool::class)
         ->assertHasErrors(['The remembered [formatter] value must be JSON serializable.']);
 });
 
 it('validates accepted content against the allowed enum values', function (array $content, string $message): void {
-    ElicitationServer::tool(EnumElicitationTool::class)
+    ElicitationServer::withClientCapabilities(inputCapabilities())->tool(EnumElicitationTool::class)
         ->respond($content, key: 'colours')
         ->assertHasErrors([$message]);
 })->with([
@@ -759,7 +756,7 @@ it('validates accepted content against the allowed enum values', function (array
 ]);
 
 it('accepts content matching the allowed enum values', function (): void {
-    ElicitationServer::tool(EnumElicitationTool::class)
+    ElicitationServer::withClientCapabilities(inputCapabilities())->tool(EnumElicitationTool::class)
         ->respond(['colour' => 'green', 'shade' => '#000', 'tags' => ['a']], key: 'colours')
         ->assertSee('green #000');
 });
@@ -961,7 +958,7 @@ class ContentElicitationTool extends Tool
 }
 
 it('keeps earlier answers when a handler throws for more input directly', function (): void {
-    ElicitationServer::tool(AskThenRootsTool::class)
+    ElicitationServer::withClientCapabilities(inputCapabilities())->tool(AskThenRootsTool::class)
         ->respond(['name' => 'octocat'], key: 'name')
         ->assertInputRequired()
         ->respondWith(['roots' => [['uri' => 'file:///app']]], 'roots')
@@ -969,7 +966,7 @@ it('keeps earlier answers when a handler throws for more input directly', functi
 });
 
 it('rejects an unusable elicitation response as invalid params', function (mixed $action, mixed $content): void {
-    ElicitationServer::tool(ElicitationTool::class)
+    ElicitationServer::withClientCapabilities(inputCapabilities())->tool(ElicitationTool::class)
         ->respond($content, $action)
         ->assertErrorCode(ErrorCode::INVALID_PARAMS->value);
 })->with([
@@ -978,13 +975,13 @@ it('rejects an unusable elicitation response as invalid params', function (mixed
 ]);
 
 it('rejects content that only loosely matches the requested types', function (): void {
-    ElicitationServer::tool(RememberingTool::class)
+    ElicitationServer::withClientCapabilities(inputCapabilities())->tool(RememberingTool::class)
         ->respond(['ok' => '1'])
         ->assertHasErrors(['The ok field must be of type boolean.']);
 });
 
 it('drops content the requested schema does not declare', function (): void {
-    ElicitationServer::tool(ContentElicitationTool::class)
+    ElicitationServer::withClientCapabilities(inputCapabilities())->tool(ContentElicitationTool::class)
         ->respond(['name' => 'octocat', 'admin' => true])
         ->assertSee('{"name":"octocat"}');
 });

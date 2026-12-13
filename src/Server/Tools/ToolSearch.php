@@ -10,6 +10,7 @@ use Illuminate\Support\Collection;
 use InvalidArgumentException;
 use JsonException;
 use Laravel\Mcp\Enums\ErrorCode;
+use Laravel\Mcp\Enums\MetaKey;
 use Laravel\Mcp\Exceptions\InputRequiredException;
 use Laravel\Mcp\Exceptions\JsonRpcException;
 use Laravel\Mcp\Request;
@@ -172,6 +173,10 @@ class ToolSearch
 
         $meta = Arr::except($parentRequest->meta() ?? [], 'progressToken');
 
+        if (is_array($meta[MetaKey::CLIENT_CAPABILITIES->value] ?? null)) {
+            $meta[MetaKey::CLIENT_CAPABILITIES->value] = Arr::except($meta[MetaKey::CLIENT_CAPABILITIES->value], ['elicitation', 'sampling', 'roots']);
+        }
+
         if ($meta !== []) {
             $params['_meta'] = $meta;
         }
@@ -209,10 +214,6 @@ class ToolSearch
                 }
 
                 $result = $payload['result'];
-            }
-
-            if (is_array($result) && ($result['resultType'] ?? null) === 'input_required') {
-                return $this->inputNotSupported($name);
             }
 
             return [

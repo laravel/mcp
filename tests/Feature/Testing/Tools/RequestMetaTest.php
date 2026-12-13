@@ -55,10 +55,10 @@ it('keeps the meta from the method call alongside the progress token', function 
         ]);
 });
 
-it('declares form elicitation, sampling and roots by default', function (): void {
+it('declares no client capabilities by default', function (): void {
     RequestMetaServer::tool(CapabilityAwareTool::class)
         ->assertStructuredContent([
-            'capabilities' => ['elicitation' => ['form' => []], 'sampling' => [], 'roots' => []],
+            'capabilities' => [],
             'hasProgressToken' => true,
         ]);
 });

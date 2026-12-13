@@ -482,6 +482,57 @@ it('fails catalog tools that request user input', function (string $name, array 
     'without elicitation' => [[]],
 ]);
 
+class FallbackCatalogTool extends Tool
+{
+    protected string $name = 'fallback-catalog-tool';
+
+    protected string $description = 'Asks the user for their name when it can';
+
+    public function handle(Request $request): Response
+    {
+        if (! $request->canAsk()) {
+            return Response::text('Hi stranger');
+        }
+
+        $response = $request->ask('Your name', fn (JsonSchema $schema): array => [
+            'name' => $schema->string()->required(),
+        ]);
+
+        return Response::text("Hi {$response['name']}");
+    }
+}
+
+function executeCatalogTool(string $name): mixed
+{
+    $context = toolSearchContext([FallbackCatalogTool::class]);
+    $executeTools = toolFromContext($context, 'execute_tools');
+
+    $request = JsonRpcRequest::from([
+        'jsonrpc' => '2.0',
+        'id' => 1,
+        'method' => 'tools/call',
+        'params' => [
+            'name' => $executeTools->name(),
+            'arguments' => ['calls' => [['name' => $name, 'arguments' => []]]],
+            '_meta' => [MetaKey::CLIENT_CAPABILITIES->value => ['elicitation' => ['form' => []]]],
+        ],
+    ]);
+
+    app()->instance('mcp.request', $request->toRequest());
+
+    $response = (new CallTool)->handle($request, $context);
+    $response = $response instanceof JsonRpcResponse ? $response : iterator_to_array($response)[0];
+
+    return $response->toArray()['result'];
+}
+
+it('tells catalog tools they cannot ask so they fall back', function (): void {
+    $result = executeCatalogTool('fallback-catalog-tool');
+
+    expect(json_encode($result))->toContain('Hi stranger')
+        ->not->toContain('requested user input');
+});
+
 function toolSearchContext(array $tools): ServerContext
 {
     return new ServerContext(

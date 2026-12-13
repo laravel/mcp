@@ -27,13 +27,7 @@ class PendingTestResponse
     /**
      * @var array<string, mixed>
      */
-    protected array $clientCapabilities = [
-        'elicitation' => [
-            'form' => [],
-        ],
-        'sampling' => [],
-        'roots' => [],
-    ];
+    protected array $clientCapabilities = [];
 
     /**
      * @param  class-string<Server>  $serverClass
@@ -109,6 +103,16 @@ class PendingTestResponse
         return new TestListResponse($resources);
     }
 
+    /**
+     * @param  array<string, mixed>  $capabilities
+     */
+    public function withClientCapabilities(array $capabilities): static
+    {
+        $this->clientCapabilities = $capabilities;
+
+        return $this;
+    }
+
     public function prompts(): TestListResponse
     {
         $server = $this->initializeServer();
@@ -139,16 +143,6 @@ class PendingTestResponse
         } while ($cursor !== null);
 
         return new TestListResponse($prompts);
-    }
-
-    /**
-     * @param  array<string, mixed>  $capabilities
-     */
-    public function withClientCapabilities(array $capabilities): static
-    {
-        $this->clientCapabilities = $capabilities;
-
-        return $this;
     }
 
     /**
