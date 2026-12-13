@@ -14,6 +14,7 @@ class ClientRepository
             'id' => 'test-client-id',
             'grant_types' => ['authorization_code'],
             'redirect_uris' => $redirectUris,
+            'plainSecret' => $confidential ? 'test-secret' : null,
         ];
     }
 

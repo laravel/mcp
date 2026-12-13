@@ -70,10 +70,14 @@ function databaseClientRepository(?array $initialScopes = null): object
     {
         public Model $client;
 
+        public ?bool $confidential = null;
+
         public function __construct(protected ?array $initialScopes = null) {}
 
         public function createAuthorizationCodeGrantClient(string $name, array $redirectUris, bool $confidential = true, $user = null, bool $enableDeviceFlow = false): Model
         {
+            $this->confidential = $confidential;
+
             $client = Passport::client()->forceFill([
                 'id' => 'test-client-id',
                 'name' => $name,
@@ -82,6 +86,7 @@ function databaseClientRepository(?array $initialScopes = null): object
                 ...($this->initialScopes === null ? [] : ['scopes' => $this->initialScopes]),
             ]);
             $client->save();
+            $client->plainSecret = $confidential ? 'test-secret' : null;
 
             return $this->client = $client;
         }
@@ -1494,4 +1499,101 @@ it('returns a server error when the stateless client cannot be created', functio
         'error' => 'server_error',
         'error_description' => 'The client could not be registered.',
     ]);
+});
+
+it('registers a confidential client when a secret auth method is requested', function (string $method): void {
+    $repository = prepareOauthRegistration();
+
+    $this->postJson('/oauth/register', [
+        'client_name' => 'Copilot',
+        'redirect_uris' => ['http://localhost:3000/callback'],
+        'token_endpoint_auth_method' => $method,
+    ])->assertCreated()->assertExactJson([
+        'client_id' => 'test-client-id',
+        'grant_types' => ['authorization_code'],
+        'response_types' => ['code'],
+        'redirect_uris' => ['http://localhost:3000/callback'],
+        'scope' => 'mcp:use',
+        'token_endpoint_auth_method' => $method,
+        'client_secret' => 'test-secret',
+        'client_secret_expires_at' => 0,
+    ])->assertHeader('Cache-Control', 'no-store, private');
+
+    expect($repository->confidential)->toBeTrue();
+})->with(['client_secret_basic', 'client_secret_post']);
+
+it('registers a public client for none, a missing or an unsupported auth method', function (array $request): void {
+    $repository = prepareOauthRegistration();
+
+    $this->postJson('/oauth/register', [
+        'redirect_uris' => ['http://localhost:3000/callback'],
+        ...$request,
+    ])->assertCreated()
+        ->assertJsonPath('token_endpoint_auth_method', 'none')
+        ->assertJsonMissingPath('client_secret')
+        ->assertJsonMissingPath('client_secret_expires_at');
+
+    expect($repository->confidential)->toBeFalse();
+})->with([
+    'none' => [['token_endpoint_auth_method' => 'none']],
+    'missing' => [[]],
+    'null' => [['token_endpoint_auth_method' => null]],
+    'unsupported' => [['token_endpoint_auth_method' => 'private_key_jwt']],
+]);
+
+it('stores confidential clients even when stateless clients are available', function (): void {
+    $repository = prepareStatelessRegistration();
+
+    $this->postJson('/oauth/register', [
+        'redirect_uris' => ['http://localhost:3000/callback'],
+        'token_endpoint_auth_method' => 'client_secret_post',
+    ])->assertCreated()
+        ->assertJsonPath('client_id', 'test-client-id')
+        ->assertJsonPath('client_secret', 'test-secret');
+
+    expect($repository->calls)->toBe([]);
+});
+
+it('keeps using stateless clients for public registrations', function (): void {
+    $repository = prepareStatelessRegistration();
+
+    $this->postJson('/oauth/register', [
+        'redirect_uris' => ['http://localhost:3000/callback'],
+        'token_endpoint_auth_method' => 'none',
+    ])->assertCreated()
+        ->assertJsonPath('client_id', 'sc_1')
+        ->assertJsonMissingPath('client_secret');
+
+    expect($repository->calls)->toHaveCount(1);
+});
+
+it('returns a server error when a confidential client comes back without a plain secret', function (): void {
+    ensureMockClientRepository();
+    app()->instance(ClientRepository::class, new class
+    {
+        public function createAuthorizationCodeGrantClient(string $name, array $redirectUris, bool $confidential = true, $user = null, bool $enableDeviceFlow = false): stdClass
+        {
+            return (object) ['id' => 'hashed-client', 'grant_types' => ['authorization_code'], 'redirect_uris' => $redirectUris];
+        }
+    });
+    (new Registrar)->oauthRoutes();
+
+    $this->postJson('/oauth/register', [
+        'redirect_uris' => ['http://localhost:3000/callback'],
+        'token_endpoint_auth_method' => 'client_secret_basic',
+    ])->assertStatus(500)->assertExactJson([
+        'error' => 'server_error',
+        'error_description' => 'The client could not be registered.',
+    ]);
+});
+
+it('rejects a non-string token endpoint auth method', function (): void {
+    ensureMockClientRepository();
+    (new Registrar)->oauthRoutes();
+    $this->app->instance(ClientRepository::class, new ClientRepository);
+
+    $this->postJson('/oauth/register', [
+        'redirect_uris' => ['http://localhost:3000/callback'],
+        'token_endpoint_auth_method' => ['client_secret_post'],
+    ])->assertStatus(400)->assertJsonPath('error', 'invalid_client_metadata');
 });
