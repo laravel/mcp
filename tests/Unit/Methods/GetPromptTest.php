@@ -10,6 +10,7 @@ use Laravel\Mcp\Server\Prompt;
 use Laravel\Mcp\Server\ServerContext;
 use Laravel\Mcp\Transport\JsonRpcRequest;
 use Laravel\Mcp\Transport\JsonRpcResponse;
+use Tests\Fixtures\GreetUserPrompt;
 use Tests\Fixtures\PromptWithResultMetaPrompt;
 use Tests\Fixtures\ReviewMyCodePrompt;
 use Tests\Fixtures\TellMeHiPrompt;
@@ -456,4 +457,69 @@ it('returns embedded resources in prompt messages', function (): void {
             ],
         ],
     ]);
+});
+
+it('rejects a prompt request that is missing a required argument', function (array $arguments): void {
+    $request = JsonRpcRequest::from([
+        'jsonrpc' => '2.0',
+        'id' => 1,
+        'method' => 'prompts/get',
+        'params' => [
+            'name' => 'greet-user-prompt',
+            'arguments' => $arguments,
+        ],
+    ]);
+
+    $context = new ServerContext(
+        supportedProtocolVersions: ['2025-03-26'],
+        serverCapabilities: [],
+        implementation: new Implementation('Test Server', '1.0.0'),
+        instructions: 'Test instructions',
+        maxPaginationLength: 50,
+        defaultPaginationLength: 10,
+        tools: [],
+        resources: [],
+        prompts: [GreetUserPrompt::class],
+    );
+
+    try {
+        (new GetPrompt)->handle($request, $context);
+
+        $this->fail('Expected a JsonRpcException to be thrown.');
+    } catch (JsonRpcException $jsonRpcException) {
+        expect($jsonRpcException->getCode())->toBe(-32602)
+            ->and($jsonRpcException->getMessage())->toBe('Missing required arguments [name] for prompt [greet-user-prompt].');
+    }
+})->with([
+    'no arguments' => [[]],
+    'only optional arguments' => [['tone' => 'casual']],
+    'null value' => [['name' => null]],
+]);
+
+it('passes a prompt request that includes every required argument', function (): void {
+    $request = JsonRpcRequest::from([
+        'jsonrpc' => '2.0',
+        'id' => 1,
+        'method' => 'prompts/get',
+        'params' => [
+            'name' => 'greet-user-prompt',
+            'arguments' => ['name' => 'Taylor'],
+        ],
+    ]);
+
+    $context = new ServerContext(
+        supportedProtocolVersions: ['2025-03-26'],
+        serverCapabilities: [],
+        implementation: new Implementation('Test Server', '1.0.0'),
+        instructions: 'Test instructions',
+        maxPaginationLength: 50,
+        defaultPaginationLength: 10,
+        tools: [],
+        resources: [],
+        prompts: [GreetUserPrompt::class],
+    );
+
+    $payload = (new GetPrompt)->handle($request, $context)->toArray();
+
+    expect($payload['result']['messages'][0]['content']['text'])->toBe('Say hello to the user.');
 });

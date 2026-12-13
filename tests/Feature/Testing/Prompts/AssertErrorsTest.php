@@ -6,11 +6,13 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Server;
 use Laravel\Mcp\Server\Prompt;
 use PHPUnit\Framework\AssertionFailedError;
+use Tests\Fixtures\GreetUserPrompt;
 
 class ShopP extends Server
 {
     protected array $prompts = [
         BuyPrompt::class,
+        GreetUserPrompt::class,
     ];
 }
 
@@ -65,4 +67,10 @@ it('may assert specific validation errors', function (): void {
     $response->assertHasErrors([
         'The quantity field is required.',
     ]);
+});
+
+it('rejects a prompt called without its required arguments', function (): void {
+    ShopP::prompt(GreetUserPrompt::class)
+        ->assertHasErrors(['Missing required arguments [name] for prompt [greet-user-prompt].'])
+        ->assertErrorCode(-32602);
 });
