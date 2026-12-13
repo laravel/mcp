@@ -24,6 +24,8 @@ class JsonRpcRequest
 
     private ?string $scope = null;
 
+    private ?string $server = null;
+
     /**
      * @param  array<string, mixed>  $params
      */
@@ -155,6 +157,14 @@ class JsonRpcRequest
         };
     }
 
+    public function forServer(string $server): static
+    {
+        $this->server = $server;
+        $this->scope = null;
+
+        return $this;
+    }
+
     public function toRequest(): Request
     {
         if (array_key_exists('arguments', $this->params)) {
@@ -275,6 +285,7 @@ class JsonRpcRequest
         $arguments = $this->get('arguments');
 
         return $this->scope = hash('sha256', json_encode([
+            $this->server,
             $this->method,
             $this->get('name'),
             $this->get('uri'),

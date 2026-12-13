@@ -17,6 +17,7 @@ use Illuminate\Support\Traits\InteractsWithData;
 use Illuminate\Support\Traits\Macroable;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
+use Laravel\Mcp\Enums\ClientCapability;
 use Laravel\Mcp\Enums\ElicitationAction;
 use Laravel\Mcp\Enums\Extension;
 use Laravel\Mcp\Enums\MetaKey;
@@ -196,14 +197,15 @@ class Request implements Arrayable
 
     public function canAsk(): bool
     {
-        return $this->clientSupports('elicitation.form');
+        return $this->clientSupports(ClientCapability::ElicitationForm);
     }
 
-    public function clientSupports(string $capability): bool
+    public function clientSupports(ClientCapability|string $capability): bool
     {
+        $capability = $capability instanceof ClientCapability ? $capability->value : $capability;
         $capabilities = $this->meta[MetaKey::CLIENT_CAPABILITIES->value] ?? [];
 
-        if ($capability === 'elicitation.form' && data_get($capabilities, 'elicitation') === []) {
+        if ($capability === ClientCapability::ElicitationForm->value && data_get($capabilities, ClientCapability::Elicitation->value) === []) {
             return true;
         }
 

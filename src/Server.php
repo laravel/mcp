@@ -461,7 +461,7 @@ abstract class Server
             $this->methods[$request->method],
         );
 
-        $container->instance('mcp.request', $request->toRequest());
+        $container->instance('mcp.request', $request->forServer(static::class)->toRequest());
 
         try {
             return $methodClass->handle($request, $context);

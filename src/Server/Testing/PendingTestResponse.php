@@ -8,6 +8,7 @@ use Illuminate\Container\Container;
 use Illuminate\Contracts\Auth\Authenticatable;
 use InvalidArgumentException;
 use Laravel\Mcp\Enums\MetaKey;
+use Laravel\Mcp\Enums\ProtocolVersion;
 use Laravel\Mcp\Exceptions\JsonRpcException;
 use Laravel\Mcp\Server;
 use Laravel\Mcp\Server\Contracts\HasUriTemplate;
@@ -253,7 +254,10 @@ class PendingTestResponse
      */
     protected function meta(): array
     {
-        return [MetaKey::CLIENT_CAPABILITIES->value => $this->clientCapabilities];
+        return [
+            MetaKey::PROTOCOL_VERSION->value => ProtocolVersion::LATEST->value,
+            MetaKey::CLIENT_CAPABILITIES->value => $this->clientCapabilities,
+        ];
     }
 
     protected function executeRequest(Server $server, JsonRpcRequest $request): mixed

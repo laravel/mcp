@@ -6,9 +6,11 @@ use Carbon\Carbon;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Validation\ValidationException;
+use Laravel\Mcp\Enums\ClientCapability;
 use Laravel\Mcp\Enums\ElicitationAction;
 use Laravel\Mcp\Enums\ErrorCode;
 use Laravel\Mcp\Enums\MetaKey;
+use Laravel\Mcp\Enums\ProtocolVersion;
 use Laravel\Mcp\Exceptions\InputRequiredException;
 use Laravel\Mcp\Exceptions\JsonRpcException;
 use Laravel\Mcp\Request;
@@ -20,6 +22,7 @@ use Laravel\Mcp\Server\Resource;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Transport\JsonRpcRequest;
 use stdClass;
+use Tests\Fixtures\ExampleServer;
 
 class ElicitationServer extends Server
 {
@@ -121,6 +124,7 @@ class ElicitationResource extends Resource
 function elicitationMeta(array $elicitation = ['form' => []]): array
 {
     return [
+        MetaKey::PROTOCOL_VERSION->value => ProtocolVersion::LATEST->value,
         MetaKey::CLIENT_CAPABILITIES->value => ['elicitation' => $elicitation],
     ];
 }
@@ -248,6 +252,9 @@ it('gates form elicitation by client capability', function (): void {
     $unsupported = new Request;
 
     expect($legacy->clientSupports('elicitation'))->toBeTrue()
+        ->and($legacy->clientSupports(ClientCapability::Elicitation))->toBeTrue()
+        ->and($legacy->clientSupports(ClientCapability::ElicitationForm))->toBeTrue()
+        ->and($legacy->clientSupports(ClientCapability::ElicitationUrl))->toBeFalse()
         ->and($legacy->canAsk())->toBeTrue()
         ->and($unsupported->canAsk())->toBeFalse()
         ->and((new Request(meta: elicitationMeta(['url' => []])))->canAsk())->toBeFalse();
@@ -267,6 +274,27 @@ it('reports a missing client capability as a protocol error', function (string $
     'sampling' => [SamplingTool::class, [], ['sampling' => []]],
     'roots' => [RootsTool::class, [], ['roots' => []]],
     'tool enabled sampling' => [SamplingWithToolsTool::class, ['sampling' => []], ['sampling' => ['tools' => []]]],
+]);
+
+it('refuses input requests from clients on an older protocol version', function (array $meta, ?string $requested): void {
+    $inputRequiredException = new InputRequiredException([
+        'name' => ['method' => 'elicitation/create', 'params' => ['mode' => 'form', 'message' => 'Name', 'requestedSchema' => ['type' => 'object']]],
+    ]);
+
+    try {
+        $inputRequiredException->toJsonRpcResponse(new JsonRpcRequest(id: 1, method: 'tools/call', params: ['name' => 'elicitation-tool', ...$meta]));
+    } catch (JsonRpcException $jsonRpcException) {
+        expect($jsonRpcException->getCode())->toBe(ErrorCode::UNSUPPORTED_PROTOCOL_VERSION->value)
+            ->and($jsonRpcException->getMessage())->toBe('This request requires additional input, which needs protocol version [2026-07-28].')
+            ->and($jsonRpcException->data())->toBe(['supported' => ['2026-07-28'], 'requested' => $requested]);
+
+        return;
+    }
+
+    $this->fail('Expected the input request to be refused.');
+})->with([
+    'legacy' => [[], null],
+    'older version' => [['_meta' => [MetaKey::PROTOCOL_VERSION->value => '2025-11-25', MetaKey::CLIENT_CAPABILITIES->value => ['elicitation' => ['form' => []]]]], '2025-11-25'],
 ]);
 
 it('declares form elicitation, sampling and roots by default in tests', function (): void {
@@ -506,7 +534,7 @@ it('serializes numeric input request keys as an object', function (): void {
     ]))->toJsonRpcResponse(new JsonRpcRequest(
         id: 1,
         method: 'tools/call',
-        params: ['name' => 'roots-tool', '_meta' => [MetaKey::CLIENT_CAPABILITIES->value => ['roots' => []]]],
+        params: ['name' => 'roots-tool', '_meta' => [MetaKey::PROTOCOL_VERSION->value => ProtocolVersion::LATEST->value, MetaKey::CLIENT_CAPABILITIES->value => ['roots' => []]]],
     ));
 
     expect($response->toJson())->toContain('"inputRequests":{"0":');
@@ -544,6 +572,25 @@ it('binds the request state to the original arguments', function (): void {
 
     expect($replay(['amount' => 1])->state())->toBe([])
         ->and(fn (): Request => $replay(['amount' => 1_000_000]))
+        ->toThrow(JsonRpcException::class, 'issued for a different request');
+});
+
+it('binds the request state to the server that issued it', function (): void {
+    $params = ['name' => 'elicitation-tool'];
+
+    $issued = (new JsonRpcRequest(id: 1, method: 'tools/call', params: $params))
+        ->forServer(ElicitationServer::class)
+        ->encodeRequestState([]);
+
+    $replay = fn (string $server): Request => JsonRpcRequest::from([
+        'jsonrpc' => '2.0',
+        'id' => 2,
+        'method' => 'tools/call',
+        'params' => [...$params, 'requestState' => $issued],
+    ])->forServer($server)->toRequest();
+
+    expect($replay(ElicitationServer::class)->state())->toBe([])
+        ->and(fn (): Request => $replay(ExampleServer::class))
         ->toThrow(JsonRpcException::class, 'issued for a different request');
 });
 
@@ -988,6 +1035,6 @@ it('refuses input requests the specification does not define', function (): void
     ]);
 
     expect(fn (): mixed => $inputRequiredException->toJsonRpcResponse(
-        new JsonRpcRequest(id: 1, method: 'tools/call', params: ['name' => 'elicitation-tool']),
+        new JsonRpcRequest(id: 1, method: 'tools/call', params: ['name' => 'elicitation-tool', '_meta' => elicitationMeta()]),
     ))->toThrow(InvalidArgumentException::class, 'The [custom/ask] input request is not supported.');
 });

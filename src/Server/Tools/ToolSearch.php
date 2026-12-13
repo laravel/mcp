@@ -222,7 +222,7 @@ class ToolSearch
         } catch (InputRequiredException) {
             return $this->inputNotSupported($name);
         } catch (JsonRpcException $jsonRpcException) {
-            if ($jsonRpcException->getCode() !== ErrorCode::MISSING_REQUIRED_CLIENT_CAPABILITY->value) {
+            if (! in_array($jsonRpcException->getCode(), [ErrorCode::MISSING_REQUIRED_CLIENT_CAPABILITY->value, ErrorCode::UNSUPPORTED_PROTOCOL_VERSION->value], true)) {
                 throw $jsonRpcException;
             }
 

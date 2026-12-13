@@ -176,5 +176,5 @@ it('returns tools in the same order on every request', function (): void {
 
 function stateFor(string $method, array $params): string
 {
-    return (new JsonRpcRequest(id: 1, method: $method, params: $params))->encodeRequestState([]);
+    return (new JsonRpcRequest(id: 1, method: $method, params: $params))->forServer(ExampleServer::class)->encodeRequestState([]);
 }
