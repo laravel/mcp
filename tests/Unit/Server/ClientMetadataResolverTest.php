@@ -58,8 +58,26 @@ it('resolves an unsaved client from a metadata document', function (): void {
         ->and($client->exists)->toBeFalse()
         ->and($client->name)->toBe('Example Client')
         ->and($client->redirect_uris)->toBe(['https://client.example.com/callback'])
-        ->and($client->logo_uri)->toBeNull()
+        ->and($client->logo_uri)->toBe('https://client.example.com/logo.png')
         ->and($client->scopes)->toBe(['mcp:use']);
+});
+
+it('names the client after the document host when it has no client name', function (?string $name): void {
+    Http::fake([METADATA_URL => Http::response(metadataDocument(['client_name' => $name]))]);
+
+    expect(resolveMetadataClient()?->name)->toBe('client.example.com');
+})->with([
+    'null' => [null],
+    'empty' => [''],
+]);
+
+it('accepts documents without a client name', function (): void {
+    $document = metadataDocument();
+    unset($document['client_name']);
+
+    Http::fake([METADATA_URL => Http::response($document)]);
+
+    expect(resolveMetadataClient()?->name)->toBe('client.example.com');
 });
 
 it('ignores identifiers that are not metadata urls', function (string $id): void {
@@ -144,12 +162,13 @@ it('rejects invalid metadata documents', function (mixed $body): void {
     expect(resolveMetadataClient())->toBeNull();
 })->with([
     'different client id' => [metadataDocument(['client_id' => 'https://other.example.com/metadata.json'])],
-    'missing client name' => [metadataDocument(['client_name' => null])],
     'missing redirect uris' => [metadataDocument(['redirect_uris' => []])],
     'invalid redirect uri' => [metadataDocument(['redirect_uris' => ['not a url']])],
     'client secret' => [metadataDocument(['client_secret' => 'secret'])],
     'confidential client' => [metadataDocument(['token_endpoint_auth_method' => 'client_secret_basic'])],
-    'unsupported auth methods' => [metadataDocument(['token_endpoint_auth_method' => null, 'token_endpoint_auth_methods_supported' => ['private_key_jwt']])],
+    'client secret expiry' => [metadataDocument(['client_secret_expires_at' => 0])],
+    'shared secret jwt' => [metadataDocument(['token_endpoint_auth_method' => 'client_secret_jwt'])],
+    'private key jwt' => [metadataDocument(['token_endpoint_auth_method' => 'private_key_jwt'])],
     'unsupported grant types' => [metadataDocument(['grant_types' => ['client_credentials']])],
     'unsupported response types' => [metadataDocument(['response_types' => ['token']])],
     'not json' => ['<html></html>'],
@@ -238,17 +257,19 @@ it('updates the stored client when the document changes', function (): void {
         'id' => 'stored-client',
         'name' => 'Old Name',
         'redirect_uris' => ['https://client.example.com/old'],
+        'logo_uri' => 'https://client.example.com/old.png',
     ]);
     $stored->save();
 
-    Http::fake([METADATA_URL => Http::response(metadataDocument(['client_uri' => 'https://client.example.com']))]);
+    Http::fake([METADATA_URL => Http::response(metadataDocument(['client_uri' => 'https://client.example.com', 'logo_uri' => 'https://client.example.com/logo.png']))]);
 
     $client = resolveMetadataClient(stored: $stored);
 
     expect($client)->toBe($stored)
         ->and($client->isDirty())->toBeFalse()
         ->and($client->fresh()->name)->toBe('Example Client')
-        ->and($client->fresh()->redirect_uris)->toBe(['https://client.example.com/callback']);
+        ->and($client->fresh()->redirect_uris)->toBe(['https://client.example.com/callback'])
+        ->and($client->fresh()->logo_uri)->toBe('https://client.example.com/logo.png');
 });
 
 it('keeps the stored client when the document cannot be fetched', function (): void {

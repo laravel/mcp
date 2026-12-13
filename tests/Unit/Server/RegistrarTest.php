@@ -1529,6 +1529,13 @@ it('does not advertise client metadata documents when they cannot be used', func
     'disabled' => [fn () => config()->set('mcp.client_metadata_documents', false)],
     'no client uuids' => [fn (): false => Passport::$clientUuids = false],
     'no grant types column' => [fn () => createOauthClientsTable(withScopesColumn: false, withGrantTypesColumn: false)],
+    'custom client lookup' => [fn () => app()->instance(ClientRepository::class, new class extends ClientRepository
+    {
+        public function find(string|int $id): ?Client
+        {
+            return null;
+        }
+    })],
 ]);
 
 it('stops advertising client metadata documents once they are disabled', function (): void {

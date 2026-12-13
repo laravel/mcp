@@ -44,8 +44,9 @@ class ClientMetadataResolver
         }
 
         $attributes = [
-            'name' => $metadata['client_name'],
+            'name' => ($metadata['client_name'] ?? null) ?: parse_url($id, PHP_URL_HOST),
             'redirect_uris' => array_values($metadata['redirect_uris']),
+            'logo_uri' => $metadata['logo_uri'] ?? null,
             'client_uri' => $metadata['client_uri'] ?? null,
         ];
 
@@ -161,10 +162,10 @@ class ClientMetadataResolver
         if (! is_array($document)
             || ($document['client_id'] ?? null) !== $url
             || ($document['token_endpoint_auth_method'] ?? 'none') !== 'none'
-            || ! in_array('none', (array) ($document['token_endpoint_auth_methods_supported'] ?? ['none']), true)
             || ! in_array('authorization_code', (array) ($document['grant_types'] ?? ['authorization_code']), true)
             || ! in_array('code', (array) ($document['response_types'] ?? ['code']), true)
-            || array_key_exists('client_secret', $document)) {
+            || array_key_exists('client_secret', $document)
+            || array_key_exists('client_secret_expires_at', $document)) {
             return null;
         }
 
@@ -177,10 +178,7 @@ class ClientMetadataResolver
      */
     protected function permitted(array $document): ?array
     {
-        $validator = Validator::make($document, [
-            ...$this->registration->rules(),
-            'client_name' => ['required', 'string', 'max:255'],
-        ]);
+        $validator = Validator::make($document, $this->registration->rules());
 
         return $validator->fails() ? null : Arr::except($validator->validated(), ['name']);
     }

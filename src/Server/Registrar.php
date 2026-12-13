@@ -24,8 +24,10 @@ use Laravel\Mcp\Server\Middleware\ValidateOrigin;
 use Laravel\Mcp\Server\OAuth\ClientMetadataResolver;
 use Laravel\Mcp\Server\Transport\HttpTransport;
 use Laravel\Mcp\Server\Transport\StdioTransport;
+use Laravel\Passport\ClientRepository;
 use Laravel\Passport\Passport;
 use ReflectionFunction;
+use ReflectionMethod;
 
 class Registrar
 {
@@ -205,7 +207,20 @@ class Registrar
 
         $resolver = (new ReflectionFunction(Passport::$clientResolver))->getClosureThis();
 
-        return $resolver instanceof ClientMetadataResolver && $resolver->canStoreClients();
+        return $resolver instanceof ClientMetadataResolver
+            && ! static::customizesClientLookup()
+            && $resolver->canStoreClients();
+    }
+
+    protected static function customizesClientLookup(): bool
+    {
+        if (! class_exists(ClientRepository::class)) {
+            return true;
+        }
+
+        $clients = Container::getInstance()->make(ClientRepository::class);
+
+        return (new ReflectionMethod($clients, 'find'))->class !== ClientRepository::class;
     }
 
     /**
