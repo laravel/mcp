@@ -8,16 +8,8 @@ return [
     |--------------------------------------------------------------------------
     |
     | These domains are the domains that OAuth clients are permitted to use
-    | for redirect URIs. Each domain should be specified with its scheme
-    | and host. Domains not in this list will raise validation errors.
-    |
-    | Use "*" on its own to allow all redirect domains, or place "*" in the
-    | host or path of a URL. For example, both "https://*.example.com/*"
-    | and "https://example.com/callback-*" are valid wildcard entries.
-    |
-    | Wildcards are matched against the host and the path separately, and a
-    | pattern with no path or query matches any. The scheme and port for
-    | a redirect URI must always match the configured pattern exactly.
+    | for redirect URIs. Use "*" to allow all, or use it in a host or path
+    | like "https://*.example.com/*". Others raise validation errors.
     |
     */
 
