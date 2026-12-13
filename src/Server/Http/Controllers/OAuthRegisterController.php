@@ -50,7 +50,7 @@ class OAuthRegisterController
                     return;
                 }
 
-                if (! Str::startsWith($value, $this->allowedDomains())) {
+                if (! $this->matchesRedirectDomain($value)) {
                     $fail($attribute.' is not a permitted redirect domain.');
                 }
             }],
@@ -303,11 +303,36 @@ class OAuthRegisterController
         $allowedDomains = config('mcp.redirect_domains', []);
 
         return collect($allowedDomains)
-            ->map(fn (string $domain): string => Str::endsWith($domain, '/')
+            ->map(fn (string $domain): string => Str::contains($domain, '*') || Str::endsWith($domain, '/')
                 ? $domain
                 : "{$domain}/"
             )
             ->all();
+    }
+
+    private function matchesRedirectDomain(string $value): bool
+    {
+        $redirect = parse_url($value);
+
+        return collect($this->allowedDomains())->contains(function (string $domain) use ($value, $redirect): bool {
+            if (! Str::contains($domain, '*')) {
+                return Str::startsWith($value, $domain);
+            }
+
+            $pattern = parse_url($domain);
+
+            if (! isset($pattern['host'], $redirect['host'])) {
+                return false;
+            }
+
+            $path = $redirect['path'] ?? '';
+
+            return Str::is($pattern['host'], $redirect['host'], ignoreCase: true)
+                && Str::is($pattern['path'] ?? '*', $path)
+                && Str::is($pattern['query'] ?? '*', $redirect['query'] ?? '')
+                && preg_match('#(^|[/\\\\])\.\.?([/\\\\]|$)#', rawurldecode($path)) === 0
+                && Arr::except($pattern, ['host', 'path', 'query']) === Arr::except($redirect, ['host', 'path', 'query']);
+        });
     }
 
     private function hasLocalhostDomain(): bool
