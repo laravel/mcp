@@ -68,24 +68,34 @@ it('escapes the redirect uri', function (): void {
     expect($html)->not->toContain('<script>alert(1)</script>');
 });
 
-it('falls back to built-in colors for every theme color it uses', function (): void {
+it('falls back to the starter kit theme for every theme color it uses', function (): void {
     $this->withoutVite();
 
-    $html = renderAuthorize(Request::create('/oauth/authorize'), scopes: [(object) ['description' => 'Use MCP']]);
+    $html = renderAuthorize(Request::create('/oauth/authorize'), ['client_uri' => 'https://example.com'], [(object) ['description' => 'Use MCP']]);
 
-    preg_match_all('/class="([^"]*)"/', $html, $matches);
+    preg_match_all('/class="([^"]*)"/', $html, $classes);
+    preg_match('/@layer components \{(.*)<\/style>/s', $html, $components);
+    preg_match('/:where\(:root\) \{([^}]*)\}/', $html, $light);
+    preg_match('/:where\(\.dark\) \{([^}]*)\}/', $html, $dark);
 
-    $themeClasses = collect($matches[1])
-        ->flatMap(fn (string $classes): array => preg_split('/\s+/', $classes, -1, PREG_SPLIT_NO_EMPTY))
-        ->filter(fn (string $class): bool => preg_match('/-(background|foreground|card|primary|muted|accent|input|ring)(\/\d+)?$/', $class) === 1)
-        ->unique()
-        ->values();
+    $themeClasses = collect($classes[1])
+        ->flatMap(fn (string $list): array => preg_split('/\s+/', $list, -1, PREG_SPLIT_NO_EMPTY))
+        ->filter(fn (string $class): bool => preg_match('/-(background|foreground|card|popover|primary|secondary|muted|accent|destructive|border|input|ring|sidebar|chart-\d)(\/\d+)?$/', $class) === 1)
+        ->unique();
 
-    expect($themeClasses)->not->toBeEmpty();
+    expect($themeClasses)->not->toBeEmpty()
+        ->and($components)->toHaveCount(2)
+        ->and($light)->toHaveCount(2)
+        ->and($dark)->toHaveCount(2);
 
     foreach ($themeClasses as $class) {
-        $selector = '.'.addcslashes($class, ':/');
+        expect($components[1])->toMatch('/'.preg_quote('.'.addcslashes($class, ':/'), '/').'(:[a-z-]+)? \{/');
+    }
 
-        expect($html)->toMatch('/'.preg_quote($selector, '/').'(:[a-z-]+)? \{[^}]*var\(--color-[a-z-]+, var\(--mcp-/');
+    preg_match_all('/var\((--color-[a-z-]+)\)/', $html, $tokens);
+
+    foreach (array_unique($tokens[1]) as $token) {
+        expect($light[1])->toContain("{$token}:")
+            ->and($dark[1])->toContain("{$token}:");
     }
 });
