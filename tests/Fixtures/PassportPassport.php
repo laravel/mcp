@@ -10,6 +10,8 @@ class Passport
 
     public static $clientModel = Client::class;
 
+    public static $clientUuids = true;
+
     public static function tokensCan($scopes): void
     {
         self::$scopes = $scopes;

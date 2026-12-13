@@ -1,6 +1,25 @@
 # Release Notes
 
-## [Unreleased](https://github.com/laravel/mcp/compare/v1.3.0...main)
+## [Unreleased](https://github.com/laravel/mcp/compare/v1.4.0...main)
+
+## [v1.4.0](https://github.com/laravel/mcp/compare/v1.3.0...v1.4.0) - 2026-12-10
+
+### What's Changed
+
+* Check client extensions by id by [@lazerg](https://github.com/lazerg) in https://github.com/laravel/mcp/pull/423
+* Add Skill::make() to define skills from contents by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/mcp/pull/427
+* Validate the method and name headers of legacy requests when present by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/mcp/pull/433
+* Add embedded resource responses by [@gowtham-padala](https://github.com/gowtham-padala) in https://github.com/laravel/mcp/pull/401
+* Validate the Mcp-Name header of task requests against the task id by [@sabira-khan](https://github.com/sabira-khan) in https://github.com/laravel/mcp/pull/425
+* Time stdio responses from the request, not the server's last output by [@bram-pkg](https://github.com/bram-pkg) in https://github.com/laravel/mcp/pull/426
+
+### New Contributors
+
+* [@gowtham-padala](https://github.com/gowtham-padala) made their first contribution in https://github.com/laravel/mcp/pull/401
+* [@sabira-khan](https://github.com/sabira-khan) made their first contribution in https://github.com/laravel/mcp/pull/425
+* [@bram-pkg](https://github.com/bram-pkg) made their first contribution in https://github.com/laravel/mcp/pull/426
+
+**Full Changelog**: https://github.com/laravel/mcp/compare/v1.3.0...v1.4.0
 
 ## [v1.3.0](https://github.com/laravel/mcp/compare/v1.2.1...v1.3.0) - 2026-11-23
 
@@ -48,7 +67,7 @@
 
 ### What's Changed
 
-* Bump stefanzweifel/git-auto-commit-action from 7.2.0 to 7.2.1 in the github-actions group by [@dependabot](https://github.com/dependabot)[bot] in https://github.com/laravel/mcp/pull/383
+* Bump stefanzweifel/git-auto-commit-action from 7.2.0 to 7.2.1 in the github-actions group by [@dependabot](https://github.com/dependabot)\[bot\] in https://github.com/laravel/mcp/pull/383
 * Add more JSON assertions for structured content by [@JurianArie](https://github.com/JurianArie) in https://github.com/laravel/mcp/pull/384
 * Keep invalid UTF-8 header values out of the header mismatch message by [@lazerg](https://github.com/lazerg) in https://github.com/laravel/mcp/pull/391
 * Stop following redirects in the MCP HTTP client transport by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/mcp/pull/392
@@ -91,7 +110,7 @@
 ### What's Changed
 
 * Remove security policy in favor of the org-wide default by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/mcp/pull/369
-* Bump shivammathur/setup-php from 2.37.2 to 2.40.0 in the github-actions group by [@dependabot](https://github.com/dependabot)[bot] in https://github.com/laravel/mcp/pull/370
+* Bump shivammathur/setup-php from 2.37.2 to 2.40.0 in the github-actions group by [@dependabot](https://github.com/dependabot)\[bot\] in https://github.com/laravel/mcp/pull/370
 * Fix initialization compatibility with MCP 2025-03-26 clients by [@MohannadElemary](https://github.com/MohannadElemary) in https://github.com/laravel/mcp/pull/372
 * Verify the resource advertises caller supplied OAuth metadata by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/mcp/pull/371
 
@@ -179,7 +198,7 @@
 
 ### What's Changed
 
-* [0.x] Update .gitattributes by [@jackbayliss](https://github.com/jackbayliss) in https://github.com/laravel/mcp/pull/309
+* \[0.x\] Update .gitattributes by [@jackbayliss](https://github.com/jackbayliss) in https://github.com/laravel/mcp/pull/309
 * Add searchable tool catalogs by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/mcp/pull/317
 
 **Full Changelog**: https://github.com/laravel/mcp/compare/v0.9.3...v0.9.4
@@ -197,7 +216,7 @@
 
 ### What's Changed
 
-* Bump actions/checkout from 7.0.0 to 7.0.1 in the github-actions group by [@dependabot](https://github.com/dependabot)[bot] in https://github.com/laravel/mcp/pull/274
+* Bump actions/checkout from 7.0.0 to 7.0.1 in the github-actions group by [@dependabot](https://github.com/dependabot)\[bot\] in https://github.com/laravel/mcp/pull/274
 * Fix mcp:inspector passing mcp:start {handle} as one argument instead of two by [@johankrijt](https://github.com/johankrijt) in https://github.com/laravel/mcp/pull/281
 
 ### New Contributors
@@ -217,8 +236,8 @@
 * Use negotiated MCP protocol version for HTTP client requests by [@andrew-downey](https://github.com/andrew-downey) in https://github.com/laravel/mcp/pull/257
 * Improve test error when unexpected errors are found in response by [@axlon](https://github.com/axlon) in https://github.com/laravel/mcp/pull/259
 * Fix schema return type in tool stub by [@axlon](https://github.com/axlon) in https://github.com/laravel/mcp/pull/261
-* Bump stefanzweifel/git-auto-commit-action from 7.1.0 to 7.2.0 in the github-actions group by [@dependabot](https://github.com/dependabot)[bot] in https://github.com/laravel/mcp/pull/263
-* Bump stefanzweifel/git-auto-commit-action from 7.1.0 to 7.2.0 in the github-actions group by [@dependabot](https://github.com/dependabot)[bot] in https://github.com/laravel/mcp/pull/264
+* Bump stefanzweifel/git-auto-commit-action from 7.1.0 to 7.2.0 in the github-actions group by [@dependabot](https://github.com/dependabot)\[bot\] in https://github.com/laravel/mcp/pull/263
+* Bump stefanzweifel/git-auto-commit-action from 7.1.0 to 7.2.0 in the github-actions group by [@dependabot](https://github.com/dependabot)\[bot\] in https://github.com/laravel/mcp/pull/264
 * Fix nested OAuth resource path with preceding route parameters by [@lazerg](https://github.com/lazerg) in https://github.com/laravel/mcp/pull/262
 * Add `#[SensitiveParameter]` to parameters carrying secrets by [@axlon](https://github.com/axlon) in https://github.com/laravel/mcp/pull/265
 * Fix CursorPaginator returning trailing items for a negative cursor offset by [@dfinchenko](https://github.com/dfinchenko) in https://github.com/laravel/mcp/pull/267
@@ -283,9 +302,9 @@ The `ProtocolVersion::supported()` method is unchanged and still reports every v
 
 ### What's Changed
 
-* Bump shivammathur/setup-php from 2.37.1 to 2.37.2 in the github-actions group by [@dependabot](https://github.com/dependabot)[bot] in https://github.com/laravel/mcp/pull/252
+* Bump shivammathur/setup-php from 2.37.1 to 2.37.2 in the github-actions group by [@dependabot](https://github.com/dependabot)\[bot\] in https://github.com/laravel/mcp/pull/252
 * feat: compute default AppResource ui.domain from current URL for Claude compatibility by [@cirolosapio](https://github.com/cirolosapio) in https://github.com/laravel/mcp/pull/231
-* Bump actions/checkout from 6.0.3 to 7.0.0 in the github-actions group by [@dependabot](https://github.com/dependabot)[bot] in https://github.com/laravel/mcp/pull/255
+* Bump actions/checkout from 6.0.3 to 7.0.0 in the github-actions group by [@dependabot](https://github.com/dependabot)\[bot\] in https://github.com/laravel/mcp/pull/255
 * Allow OAuth client registration without a client name by [@lazerg](https://github.com/lazerg) in https://github.com/laravel/mcp/pull/254
 
 ### New Contributors
@@ -302,7 +321,7 @@ The `ProtocolVersion::supported()` method is unchanged and still reports every v
 * Add resources support to the MCP client by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/mcp/pull/243
 * feat: automatically convert model not found exceptions to proper error messages by [@calebdw](https://github.com/calebdw) in https://github.com/laravel/mcp/pull/244
 * Add withHeaders() to the MCP web client by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/mcp/pull/250
-* Bump actions/checkout from 6.0.2 to 6.0.3 in the github-actions group by [@dependabot](https://github.com/dependabot)[bot] in https://github.com/laravel/mcp/pull/251
+* Bump actions/checkout from 6.0.2 to 6.0.3 in the github-actions group by [@dependabot](https://github.com/dependabot)\[bot\] in https://github.com/laravel/mcp/pull/251
 * Centralize exception handling in method handlers with debug-aware errors by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/mcp/pull/249
 
 ### New Contributors
@@ -355,7 +374,7 @@ The `ProtocolVersion::supported()` method is unchanged and still reports every v
 * Add ResourceLink content type (MCP spec 2025-06-18) by [@rupeshstha](https://github.com/rupeshstha) in https://github.com/laravel/mcp/pull/200
 * Extract JSON-RPC primitives to shared namespace for client reuse by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/mcp/pull/211
 * Pin GitHub Actions to commit SHAs and add Dependabot config by [@joetannenbaum](https://github.com/joetannenbaum) in https://github.com/laravel/mcp/pull/213
-* Bump shivammathur/setup-php from 2.37.0 to 2.37.1 in the github-actions group by [@dependabot](https://github.com/dependabot)[bot] in https://github.com/laravel/mcp/pull/214
+* Bump shivammathur/setup-php from 2.37.0 to 2.37.1 in the github-actions group by [@dependabot](https://github.com/dependabot)\[bot\] in https://github.com/laravel/mcp/pull/214
 * Extract protocol versions to shared enum for client reuse by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/mcp/pull/215
 * Add Icon and Implementation (MCP spec 2025-11-25) by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/mcp/pull/219
 
@@ -689,7 +708,7 @@ This affects only custom tool classes that override the schema methods. The upda
 * Enhance documentation consistency and Tool class annotations by [@aymanebouljam](https://github.com/aymanebouljam) in https://github.com/laravel/mcp/pull/57
 * add basic sessionid support by [@ashleyhindle](https://github.com/ashleyhindle) in https://github.com/laravel/mcp/pull/58
 * Fixes `artisan optimize` command by [@nunomaduro](https://github.com/nunomaduro) in https://github.com/laravel/mcp/pull/66
-* [0.x] Adds support for custom request classes by [@nunomaduro](https://github.com/nunomaduro) in https://github.com/laravel/mcp/pull/63
+* \[0.x\] Adds support for custom request classes by [@nunomaduro](https://github.com/nunomaduro) in https://github.com/laravel/mcp/pull/63
 
 ## [v0.2.0](https://github.com/laravel/mcp/compare/v0.1.0...v0.2.0) - 2025-09-18
 

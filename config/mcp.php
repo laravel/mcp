@@ -53,6 +53,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Stateless Clients
+    |--------------------------------------------------------------------------
+    |
+    | When enabled, dynamically registered OAuth clients receive an encrypted
+    | client ID and are stored only after a user approves them. Disable it
+    | to store every registered client in your database straight away.
+    |
+    */
+
+    'stateless_clients' => true,
+
+    /*
+    |--------------------------------------------------------------------------
     | Tool Search
     |--------------------------------------------------------------------------
     |
