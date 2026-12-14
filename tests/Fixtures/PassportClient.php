@@ -18,6 +18,8 @@ class Client extends Model
 
     protected $table = 'oauth_clients';
 
+    public ?string $plainSecret = null;
+
     protected function casts(): array
     {
         return [

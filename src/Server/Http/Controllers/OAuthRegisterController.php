@@ -16,6 +16,7 @@ use Illuminate\Support\Str;
 use Laravel\Mcp\Server\Registrar;
 use Laravel\Passport\Passport;
 use ReflectionMethod;
+use RuntimeException;
 use Throwable;
 
 class OAuthRegisterController
@@ -56,6 +57,7 @@ class OAuthRegisterController
             }],
             'logo_uri' => ['nullable', 'string', 'url:http,https', 'max:2048'],
             'client_uri' => ['nullable', 'string', 'url:http,https', 'max:2048'],
+            'token_endpoint_auth_method' => ['nullable', 'string'],
         ]);
 
         if ($validator->fails()) {
@@ -82,8 +84,13 @@ class OAuthRegisterController
             'Laravel\Passport\ClientRepository'
         );
 
+        $authMethod = in_array($validated['token_endpoint_auth_method'] ?? null, ['client_secret_basic', 'client_secret_post'], true)
+            ? $validated['token_endpoint_auth_method']
+            : 'none';
+        $confidential = $authMethod !== 'none';
+
         try {
-            $statelessClient = $this->statelessClientModel($clients);
+            $statelessClient = $confidential ? null : $this->statelessClientModel($clients);
 
             if ($statelessClient instanceof Model) {
                 return $this->registerStatelessClient($clients, $statelessClient, $validated);
@@ -92,9 +99,19 @@ class OAuthRegisterController
             $client = $clients->createAuthorizationCodeGrantClient(
                 name: $this->resolveClientName($validated),
                 redirectUris: $validated['redirect_uris'],
-                confidential: false,
+                confidential: $confidential,
                 enableDeviceFlow: false,
             );
+
+            $secret = $client->plainSecret ?? null;
+
+            if ($confidential && (! is_string($secret) || $secret === '')) {
+                if ($client instanceof Model) {
+                    $client->delete();
+                }
+
+                throw new RuntimeException('The client repository did not return a plain client secret.');
+            }
 
             $this->grantMcpScope($client);
 
@@ -114,9 +131,10 @@ class OAuthRegisterController
             'response_types' => ['code'],
             'redirect_uris' => $client->redirect_uris,
             'scope' => Registrar::OAUTH_SCOPE,
-            'token_endpoint_auth_method' => 'none',
+            'token_endpoint_auth_method' => $authMethod,
+            ...($confidential ? ['client_secret' => $secret, 'client_secret_expires_at' => 0] : []),
             ...$metadata,
-        ], 201);
+        ], 201)->header('Cache-Control', 'no-store');
     }
 
     protected function statelessClientModel(mixed $clients): ?Model
