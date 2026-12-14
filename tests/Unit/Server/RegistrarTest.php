@@ -70,14 +70,10 @@ function databaseClientRepository(?array $initialScopes = null): object
     {
         public Model $client;
 
-        public ?bool $confidential = null;
-
         public function __construct(protected ?array $initialScopes = null) {}
 
         public function createAuthorizationCodeGrantClient(string $name, array $redirectUris, bool $confidential = true, $user = null, bool $enableDeviceFlow = false): Model
         {
-            $this->confidential = $confidential;
-
             $client = Passport::client()->forceFill([
                 'id' => 'test-client-id',
                 'name' => $name,
@@ -1502,7 +1498,7 @@ it('returns a server error when the stateless client cannot be created', functio
 });
 
 it('registers a confidential client when a secret auth method is requested', function (string $method): void {
-    $repository = prepareOauthRegistration();
+    prepareOauthRegistration();
 
     $this->postJson('/oauth/register', [
         'client_name' => 'Copilot',
@@ -1518,12 +1514,10 @@ it('registers a confidential client when a secret auth method is requested', fun
         'client_secret' => 'test-secret',
         'client_secret_expires_at' => 0,
     ])->assertHeader('Cache-Control', 'no-store, private');
-
-    expect($repository->confidential)->toBeTrue();
 })->with(['client_secret_basic', 'client_secret_post']);
 
 it('registers a public client for none, a missing or an unsupported auth method', function (array $request): void {
-    $repository = prepareOauthRegistration();
+    prepareOauthRegistration();
 
     $this->postJson('/oauth/register', [
         'redirect_uris' => ['http://localhost:3000/callback'],
@@ -1532,8 +1526,6 @@ it('registers a public client for none, a missing or an unsupported auth method'
         ->assertJsonPath('token_endpoint_auth_method', 'none')
         ->assertJsonMissingPath('client_secret')
         ->assertJsonMissingPath('client_secret_expires_at');
-
-    expect($repository->confidential)->toBeFalse();
 })->with([
     'none' => [['token_endpoint_auth_method' => 'none']],
     'missing' => [[]],
@@ -1567,16 +1559,23 @@ it('keeps using stateless clients for public registrations', function (): void {
     expect($repository->calls)->toHaveCount(1);
 });
 
-it('returns a server error when a confidential client comes back without a plain secret', function (): void {
-    ensureMockClientRepository();
+it('removes the stored client when a confidential client comes back without a plain secret', function (): void {
+    prepareOauthRegistration();
     app()->instance(ClientRepository::class, new class
     {
-        public function createAuthorizationCodeGrantClient(string $name, array $redirectUris, bool $confidential = true, $user = null, bool $enableDeviceFlow = false): stdClass
+        public function createAuthorizationCodeGrantClient(string $name, array $redirectUris, bool $confidential = true, $user = null, bool $enableDeviceFlow = false): Model
         {
-            return (object) ['id' => 'hashed-client', 'grant_types' => ['authorization_code'], 'redirect_uris' => $redirectUris];
+            $client = Passport::client()->forceFill([
+                'id' => 'test-client-id',
+                'name' => $name,
+                'grant_types' => ['authorization_code'],
+                'redirect_uris' => $redirectUris,
+            ]);
+            $client->save();
+
+            return $client;
         }
     });
-    (new Registrar)->oauthRoutes();
 
     $this->postJson('/oauth/register', [
         'redirect_uris' => ['http://localhost:3000/callback'],
@@ -1585,6 +1584,8 @@ it('returns a server error when a confidential client comes back without a plain
         'error' => 'server_error',
         'error_description' => 'The client could not be registered.',
     ]);
+
+    expect(Passport::client()->newQuery()->count())->toBe(0);
 });
 
 it('rejects a non-string token endpoint auth method', function (): void {

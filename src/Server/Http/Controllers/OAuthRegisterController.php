@@ -84,14 +84,12 @@ class OAuthRegisterController
             'Laravel\Passport\ClientRepository'
         );
 
-        // Any other requested method falls back to a public client, as RFC 7591 allows.
         $authMethod = in_array($validated['token_endpoint_auth_method'] ?? null, ['client_secret_basic', 'client_secret_post'], true)
             ? $validated['token_endpoint_auth_method']
             : 'none';
         $confidential = $authMethod !== 'none';
 
         try {
-            // Stateless clients never carry a secret, so confidential clients are always stored.
             $statelessClient = $confidential ? null : $this->statelessClientModel($clients);
 
             if ($statelessClient instanceof Model) {
@@ -107,8 +105,11 @@ class OAuthRegisterController
 
             $secret = $client->plainSecret ?? null;
 
-            // shortcut: the stored client is left behind, upgrade if repositories without plainSecret show up.
             if ($confidential && (! is_string($secret) || $secret === '')) {
+                if ($client instanceof Model) {
+                    $client->delete();
+                }
+
                 throw new RuntimeException('The client repository did not return a plain client secret.');
             }
 
