@@ -145,3 +145,15 @@ it('does not show metadata document details for other clients', function (): voi
     expect($html)->not->toContain('Client details provided by')
         ->and($html)->not->toContain('This application runs on your device.');
 });
+
+it('warns when a metadata document client only redirects to a custom scheme', function (): void {
+    $this->withoutVite();
+    config()->set('mcp.custom_schemes', ['cursor']);
+
+    $html = renderAuthorize(
+        Request::create('/oauth/authorize', 'GET', ['client_id' => 'https://client.example.com/metadata.json']),
+        ['redirect_uris' => ['cursor://callback']],
+    );
+
+    expect($html)->toContain('This application runs on your device.');
+});

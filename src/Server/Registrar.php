@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Route as Router;
 use Illuminate\Support\Traits\Macroable;
 use Laravel\Mcp\Client;
 use Laravel\Mcp\Client\ClientManager;
+use Laravel\Mcp\Client\OAuth\AuthServerDiscovery;
 use Laravel\Mcp\Client\OAuth\OAuthRouteRegistrar;
 use Laravel\Mcp\Client\OAuth\TokenSet;
 use Laravel\Mcp\Server;
@@ -208,6 +209,7 @@ class Registrar
         $resolver = (new ReflectionFunction(Passport::$clientResolver))->getClosureThis();
 
         return $resolver instanceof ClientMetadataResolver
+            && ! Container::getInstance()->make(AuthServerDiscovery::class)->usesProxy()
             && ! static::customizesClientLookup()
             && $resolver->canStoreClients();
     }

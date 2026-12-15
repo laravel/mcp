@@ -1596,9 +1596,12 @@ it('does not advertise client metadata documents when they cannot be used', func
     $this->getJson('/.well-known/oauth-authorization-server')
         ->assertOk()
         ->assertJsonMissingPath('client_id_metadata_document_supported');
+
+    putenv('HTTPS_PROXY');
 })->with([
     'disabled' => [fn () => config()->set('mcp.client_metadata_documents', false)],
     'no client uuids' => [fn (): false => Passport::$clientUuids = false],
+    'proxy' => [fn (): bool => putenv('HTTPS_PROXY=http://proxy.test:3128')],
     'no grant types column' => [fn () => createOauthClientsTable(withScopesColumn: false, withGrantTypesColumn: false)],
     'custom client lookup' => [fn () => app()->instance(ClientRepository::class, new class extends ClientRepository
     {

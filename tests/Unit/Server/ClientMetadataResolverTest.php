@@ -268,8 +268,9 @@ it('updates the stored client when the document changes', function (): void {
 
     expect($client)->toBe($stored)
         ->and($client->isDirty())->toBeFalse()
+        ->and($client->redirect_uris)->toBe(['https://client.example.com/callback'])
         ->and($client->fresh()->name)->toBe('Example Client')
-        ->and($client->fresh()->redirect_uris)->toBe(['https://client.example.com/callback'])
+        ->and($client->fresh()->redirect_uris)->toBe(['https://client.example.com/old', 'https://client.example.com/callback'])
         ->and($client->fresh()->logo_uri)->toBe('https://client.example.com/logo.png');
 });
 
@@ -358,4 +359,31 @@ it('does not fetch documents through a proxy', function (): void {
     } finally {
         putenv('HTTPS_PROXY');
     }
+});
+
+it('restores a redirect uri the document dropped for a while', function (): void {
+    $stored = Passport::client()->forceFill([
+        'id' => 'stored-client',
+        'name' => 'Example Client',
+        'redirect_uris' => ['https://client.example.com/callback', 'https://client.example.com/other'],
+    ]);
+    $stored->save();
+
+    Http::fakeSequence(METADATA_URL)
+        ->push(metadataDocument(['redirect_uris' => ['https://client.example.com/callback']]), 200, ['Cache-Control' => 'no-cache'])
+        ->push(metadataDocument(['redirect_uris' => ['https://client.example.com/callback', 'https://client.example.com/other']]), 200, ['Cache-Control' => 'no-cache']);
+
+    resolveMetadataClient(stored: $stored);
+
+    expect(resolveMetadataClient(stored: $stored->fresh())?->redirect_uris)->toBe(['https://client.example.com/callback', 'https://client.example.com/other']);
+});
+
+it('limits fetches per document host', function (): void {
+    Http::fake(fn ($request) => Http::response(metadataDocument(['client_id' => (string) $request->url()])));
+
+    foreach (range(1, 30) as $i) {
+        resolveMetadataClient("https://client.example.com/clients/{$i}.json");
+    }
+
+    expect(resolveMetadataClient('https://other.example.com/client.json'))->not->toBeNull();
 });

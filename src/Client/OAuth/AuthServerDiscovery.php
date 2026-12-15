@@ -349,7 +349,7 @@ class AuthServerDiscovery
         return Str::endsWith('.'.rtrim($host, '.'), ['.localhost', '.local', '.internal', '.test']);
     }
 
-    protected function usesProxy(): bool
+    public function usesProxy(): bool
     {
         foreach (['HTTPS_PROXY', 'https_proxy', 'ALL_PROXY', 'all_proxy'] as $variable) {
             if (getenv($variable)) {

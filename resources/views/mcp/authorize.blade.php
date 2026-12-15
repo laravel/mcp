@@ -144,7 +144,7 @@
                     {{ __('Client details provided by :host', ['host' => $metadataHost]) }}
                 </p>
 
-                @if (collect($client->redirect_uris)->every(fn ($uri) => in_array(strtolower((string) parse_url($uri, PHP_URL_HOST)), ['localhost', '127.0.0.1', '[::1]'], true)))
+                @if (! collect($client->redirect_uris)->contains(fn ($uri) => parse_url($uri, PHP_URL_SCHEME) === 'https' && ! in_array(strtolower((string) parse_url($uri, PHP_URL_HOST)), ['localhost', '127.0.0.1', '[::1]'], true)))
                 <p class="text-xs text-center text-amber-600 dark:text-amber-400">
                     {{ __('This application runs on your device. Only continue if you started this request.') }}
                 </p>

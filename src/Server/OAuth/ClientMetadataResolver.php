@@ -18,15 +18,16 @@ use Illuminate\Support\Str;
 use Laravel\Mcp\Client\Exceptions\OAuthException;
 use Laravel\Mcp\Client\OAuth\AuthServerDiscovery;
 use Laravel\Mcp\Client\OAuth\Concerns\InteractsWithOAuthEndpoints;
-use Laravel\Mcp\Server\Http\Controllers\OAuthRegisterController;
+use Laravel\Mcp\Server\Concerns\ValidatesClientMetadata;
 use Laravel\Mcp\Server\Registrar;
 use Laravel\Passport\Passport;
 
 class ClientMetadataResolver
 {
     use InteractsWithOAuthEndpoints;
+    use ValidatesClientMetadata;
 
-    public function __construct(protected OAuthRegisterController $registration)
+    public function __construct()
     {
         $this->maxOAuthResponseSize = 5120;
     }
@@ -59,19 +60,21 @@ class ClientMetadataResolver
             return Passport::client()->forceFill([...$attributes, 'scopes' => [Registrar::OAUTH_SCOPE]]);
         }
 
-        $attributes['redirect_uris'] = array_values(array_intersect($attributes['redirect_uris'], Arr::wrap($stored->getAttribute('redirect_uris'))));
+        $redirectUris = array_values(array_intersect($attributes['redirect_uris'], Arr::wrap($stored->getAttribute('redirect_uris'))));
 
-        if ($attributes['redirect_uris'] === []) {
+        if ($redirectUris === []) {
             return $stored->forceFill(['revoked' => true]);
         }
 
-        $columns = $stored->getConnection()->getSchemaBuilder()->getColumnListing($stored->getTable());
+        $columns = once(fn (): array => $stored->getConnection()->getSchemaBuilder()->getColumnListing($stored->getTable()));
 
-        $stored->forceFill(Arr::only($attributes, $columns));
+        $stored->forceFill(Arr::only(Arr::except($attributes, ['redirect_uris']), $columns));
 
         if ($stored->isDirty()) {
             $stored->save();
         }
+
+        $stored->setAttribute('redirect_uris', $redirectUris)->syncOriginalAttribute('redirect_uris');
 
         return $stored;
     }
@@ -84,7 +87,7 @@ class ClientMetadataResolver
 
         $client = Passport::client();
 
-        return in_array('grant_types', $client->getConnection()->getSchemaBuilder()->getColumnListing($client->getTable()), true);
+        return once(fn (): bool => in_array('grant_types', $client->getConnection()->getSchemaBuilder()->getColumnListing($client->getTable()), true));
     }
 
     protected function isMetadataUrl(string $id): bool
@@ -125,7 +128,7 @@ class ClientMetadataResolver
             return $cached['metadata'];
         }
 
-        if (! RateLimiter::attempt('mcp:client-metadata:'.request()->ip(), 30, fn (): true => true)) {
+        if (! RateLimiter::attempt('mcp:client-metadata:'.parse_url($url, PHP_URL_HOST).':'.request()->ip(), 30, fn (): true => true)) {
             return $cached['metadata'] ?? null;
         }
 
@@ -193,7 +196,7 @@ class ClientMetadataResolver
      */
     protected function permitted(array $document): ?array
     {
-        $validator = Validator::make($document, $this->registration->rules());
+        $validator = Validator::make($document, $this->clientMetadataRules());
 
         return $validator->fails() ? null : Arr::except($validator->validated(), ['name']);
     }
