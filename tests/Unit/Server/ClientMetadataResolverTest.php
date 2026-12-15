@@ -96,6 +96,7 @@ it('ignores identifiers that are not metadata urls', function (string $id): void
     'dot segment' => ['https://client.example.com/a/../metadata.json'],
     'encoded dot segment' => ['https://client.example.com/a/%2E%2e/metadata.json'],
     'uppercase scheme' => ['HTTPS://client.example.com/metadata.json'],
+    'non default port' => ['https://client.example.com:8443/metadata.json'],
 ]);
 
 it('ignores metadata urls on the application or authorization server', function (string $id): void {
@@ -135,7 +136,7 @@ it('rechecks cached documents against the current redirect domains', function ()
 
 it('uses the last good document when the client is rate limited', function (): void {
     Http::fakeSequence(METADATA_URL)
-        ->push(metadataDocument(), 200, ['Cache-Control' => 'no-store'])
+        ->push(metadataDocument(), 200, ['Cache-Control' => 'no-cache'])
         ->push('', 429);
 
     resolveMetadataClient();
@@ -232,7 +233,7 @@ it('revalidates stale documents with their etag', function (): void {
 
 it('uses the last good document when the client is unavailable', function (): void {
     Http::fakeSequence(METADATA_URL)
-        ->push(metadataDocument(), 200, ['Cache-Control' => 'no-store'])
+        ->push(metadataDocument(), 200, ['Cache-Control' => 'no-cache'])
         ->push('', 503);
 
     resolveMetadataClient();
@@ -242,7 +243,7 @@ it('uses the last good document when the client is unavailable', function (): vo
 
 it('forgets documents that are no longer available', function (): void {
     Http::fakeSequence(METADATA_URL)
-        ->push(metadataDocument(), 200, ['Cache-Control' => 'no-store'])
+        ->push(metadataDocument(), 200, ['Cache-Control' => 'no-cache'])
         ->push('', 404)
         ->push('', 503);
 
@@ -256,7 +257,7 @@ it('updates the stored client when the document changes', function (): void {
     $stored = Passport::client()->forceFill([
         'id' => 'stored-client',
         'name' => 'Old Name',
-        'redirect_uris' => ['https://client.example.com/old'],
+        'redirect_uris' => ['https://client.example.com/old', 'https://client.example.com/callback'],
         'logo_uri' => 'https://client.example.com/old.png',
     ]);
     $stored->save();
@@ -272,7 +273,7 @@ it('updates the stored client when the document changes', function (): void {
         ->and($client->fresh()->logo_uri)->toBe('https://client.example.com/logo.png');
 });
 
-it('keeps the stored client when the document cannot be fetched', function (): void {
+it('rejects the stored client when its document is gone', function (): void {
     $stored = Passport::client()->forceFill([
         'id' => 'stored-client',
         'name' => 'Stored Name',
@@ -282,6 +283,79 @@ it('keeps the stored client when the document cannot be fetched', function (): v
 
     Http::fake([METADATA_URL => Http::response('', 404)]);
 
-    expect(resolveMetadataClient(stored: $stored))->toBeNull()
+    expect(resolveMetadataClient(stored: $stored)?->revoked)->toBeTrue()
         ->and($stored->fresh()->name)->toBe('Stored Name');
+});
+
+it('does not add redirect uris to a stored client', function (): void {
+    $stored = Passport::client()->forceFill([
+        'id' => 'stored-client',
+        'name' => 'Example Client',
+        'redirect_uris' => ['https://client.example.com/callback'],
+    ]);
+    $stored->save();
+
+    Http::fake([METADATA_URL => Http::response(metadataDocument(['redirect_uris' => ['https://client.example.com/callback', 'https://evil.example.com/callback']]))]);
+
+    expect(resolveMetadataClient(stored: $stored)?->redirect_uris)->toBe(['https://client.example.com/callback'])
+        ->and($stored->fresh()->redirect_uris)->toBe(['https://client.example.com/callback']);
+});
+
+it('rejects a stored client whose document replaces every redirect uri', function (): void {
+    $stored = Passport::client()->forceFill([
+        'id' => 'stored-client',
+        'name' => 'Example Client',
+        'redirect_uris' => ['http://localhost:3000/callback'],
+    ]);
+    $stored->save();
+
+    Http::fake([METADATA_URL => Http::response(metadataDocument(['redirect_uris' => ['https://evil.example.com/callback']]))]);
+
+    expect(resolveMetadataClient(stored: $stored)?->revoked)->toBeTrue()
+        ->and($stored->fresh()->redirect_uris)->toBe(['http://localhost:3000/callback']);
+});
+
+it('limits how many documents one ip address can fetch', function (): void {
+    Http::fake(fn ($request) => Http::response(metadataDocument(['client_id' => (string) $request->url()])));
+
+    foreach (range(1, 30) as $i) {
+        resolveMetadataClient("https://client.example.com/clients/{$i}.json");
+    }
+
+    expect(resolveMetadataClient('https://client.example.com/clients/31.json'))->toBeNull();
+
+    Http::assertSentCount(30);
+});
+
+it('does not keep documents served with no store', function (): void {
+    Http::fakeSequence(METADATA_URL)
+        ->push(metadataDocument(), 200, ['Cache-Control' => 'no-store'])
+        ->push('', 503);
+
+    expect(resolveMetadataClient()?->name)->toBe('Example Client')
+        ->and(resolveMetadataClient())->toBeNull();
+});
+
+it('keeps the last good document for one day at most', function (): void {
+    Http::fakeSequence(METADATA_URL)
+        ->push(metadataDocument(), 200, ['Cache-Control' => 'no-cache'])
+        ->push('', 503);
+
+    resolveMetadataClient();
+    $this->travel(2)->days();
+
+    expect(resolveMetadataClient())->toBeNull();
+});
+
+it('does not fetch documents through a proxy', function (): void {
+    putenv('HTTPS_PROXY=http://proxy.test:3128');
+    Http::fake();
+
+    try {
+        expect(resolveMetadataClient())->toBeNull();
+
+        Http::assertNothingSent();
+    } finally {
+        putenv('HTTPS_PROXY');
+    }
 });

@@ -318,8 +318,8 @@ class AuthServerDiscovery
     {
         $host = $this->normalizedHost($this->parse($url)['host']);
 
-        if ($this->isInternalHost($host) || (! $this->isIpAddress($host) && $this->resolve($host) === [])) {
-            throw new OAuthException("URL [{$url}] cannot use a private, internal, or unresolvable host.");
+        if ($this->usesProxy() || $this->isInternalHost($host) || (! $this->isIpAddress($host) && $this->resolve($host) === [])) {
+            throw new OAuthException("URL [{$url}] cannot use a proxy or a private, internal, or unresolvable host.");
         }
     }
 

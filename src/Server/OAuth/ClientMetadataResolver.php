@@ -12,6 +12,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Laravel\Mcp\Client\Exceptions\OAuthException;
@@ -37,10 +38,14 @@ class ClientMetadataResolver
         }
 
         $metadata = $this->metadata($id);
-        $metadata = $metadata === null ? null : $this->permitted($metadata);
+        $metadata = is_array($metadata) ? ($this->permitted($metadata) ?? false) : $metadata;
 
         if ($metadata === null) {
             return null;
+        }
+
+        if ($metadata === false) {
+            return $stored?->forceFill(['revoked' => true]);
         }
 
         $attributes = [
@@ -52,6 +57,12 @@ class ClientMetadataResolver
 
         if (! $stored instanceof Model) {
             return Passport::client()->forceFill([...$attributes, 'scopes' => [Registrar::OAUTH_SCOPE]]);
+        }
+
+        $attributes['redirect_uris'] = array_values(array_intersect($attributes['redirect_uris'], Arr::wrap($stored->getAttribute('redirect_uris'))));
+
+        if ($attributes['redirect_uris'] === []) {
+            return $stored->forceFill(['revoked' => true]);
         }
 
         $columns = $stored->getConnection()->getSchemaBuilder()->getColumnListing($stored->getTable());
@@ -84,7 +95,7 @@ class ClientMetadataResolver
 
         $parts = parse_url($id);
 
-        if (! is_array($parts) || isset($parts['user']) || isset($parts['fragment']) || $this->isOwnHost($parts['host'] ?? '')) {
+        if (! is_array($parts) || isset($parts['user']) || isset($parts['fragment']) || ($parts['port'] ?? 443) !== 443 || $this->isOwnHost($parts['host'] ?? '')) {
             return false;
         }
 
@@ -102,9 +113,9 @@ class ClientMetadataResolver
     }
 
     /**
-     * @return array<string, mixed>|null
+     * @return array<string, mixed>|false|null
      */
-    protected function metadata(string $url): ?array
+    protected function metadata(string $url): array|false|null
     {
         $key = 'mcp:client-metadata:'.hash('sha256', $url);
         $cached = Cache::get($key);
@@ -112,6 +123,10 @@ class ClientMetadataResolver
 
         if ($cached !== null && $cached['expires_at'] > now()->getTimestamp()) {
             return $cached['metadata'];
+        }
+
+        if (! RateLimiter::attempt('mcp:client-metadata:'.request()->ip(), 30, fn (): true => true)) {
+            return $cached['metadata'] ?? null;
         }
 
         try {
@@ -133,17 +148,17 @@ class ClientMetadataResolver
             ? $cached['metadata']
             : $this->validate($url, $response);
 
-        if ($metadata === null) {
+        if ($metadata === null || Str::contains(strtolower($response->header('Cache-Control')), 'no-store')) {
             Cache::forget($key);
 
-            return null;
+            return $metadata ?? false;
         }
 
         Cache::put($key, [
             'metadata' => $metadata,
             'etag' => $response->header('ETag') ?: ($response->status() === 304 ? ($cached['etag'] ?? null) : null),
             'expires_at' => now()->getTimestamp() + $this->freshness($response),
-        ], now()->addDays(7));
+        ], now()->addDay());
 
         return $metadata;
     }
