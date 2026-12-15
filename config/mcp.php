@@ -8,10 +8,8 @@ return [
     |--------------------------------------------------------------------------
     |
     | These domains are the domains that OAuth clients are permitted to use
-    | for redirect URIs. Each domain should be specified with its scheme
-    | and host. Domains not in this list will raise validation errors.
-    |
-    | An "*" may be used to allow all domains.
+    | for redirect URIs. Use "*" to allow all, or use it in a host or path
+    | like "https://*.example.com/*". Others raise validation errors.
     |
     */
 

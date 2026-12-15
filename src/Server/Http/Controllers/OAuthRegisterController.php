@@ -16,6 +16,7 @@ use Illuminate\Support\Str;
 use Laravel\Mcp\Server\Registrar;
 use Laravel\Passport\Passport;
 use ReflectionMethod;
+use RuntimeException;
 use Throwable;
 
 class OAuthRegisterController
@@ -53,8 +54,13 @@ class OAuthRegisterController
             'Laravel\Passport\ClientRepository'
         );
 
+        $authMethod = in_array($validated['token_endpoint_auth_method'] ?? null, ['client_secret_basic', 'client_secret_post'], true)
+            ? $validated['token_endpoint_auth_method']
+            : 'none';
+        $confidential = $authMethod !== 'none';
+
         try {
-            $statelessClient = $this->statelessClientModel($clients);
+            $statelessClient = $confidential ? null : $this->statelessClientModel($clients);
 
             if ($statelessClient instanceof Model) {
                 return $this->registerStatelessClient($clients, $statelessClient, $validated);
@@ -63,9 +69,19 @@ class OAuthRegisterController
             $client = $clients->createAuthorizationCodeGrantClient(
                 name: $this->resolveClientName($validated),
                 redirectUris: $validated['redirect_uris'],
-                confidential: false,
+                confidential: $confidential,
                 enableDeviceFlow: false,
             );
+
+            $secret = $client->plainSecret ?? null;
+
+            if ($confidential && (! is_string($secret) || $secret === '')) {
+                if ($client instanceof Model) {
+                    $client->delete();
+                }
+
+                throw new RuntimeException('The client repository did not return a plain client secret.');
+            }
 
             $this->grantMcpScope($client);
 
@@ -85,9 +101,10 @@ class OAuthRegisterController
             'response_types' => ['code'],
             'redirect_uris' => $client->redirect_uris,
             'scope' => Registrar::OAUTH_SCOPE,
-            'token_endpoint_auth_method' => 'none',
+            'token_endpoint_auth_method' => $authMethod,
+            ...($confidential ? ['client_secret' => $secret, 'client_secret_expires_at' => 0] : []),
             ...$metadata,
-        ], 201);
+        ], 201)->header('Cache-Control', 'no-store');
     }
 
     /**
@@ -118,12 +135,13 @@ class OAuthRegisterController
                     return;
                 }
 
-                if (! Str::startsWith($value, $this->allowedDomains())) {
+                if (! $this->matchesRedirectDomain($value)) {
                     $fail($attribute.' is not a permitted redirect domain.');
                 }
             }],
             'logo_uri' => ['nullable', 'string', 'url:http,https', 'max:2048'],
             'client_uri' => ['nullable', 'string', 'url:http,https', 'max:2048'],
+            'token_endpoint_auth_method' => ['nullable', 'string'],
         ];
     }
 
@@ -311,11 +329,36 @@ class OAuthRegisterController
         $allowedDomains = config('mcp.redirect_domains', []);
 
         return collect($allowedDomains)
-            ->map(fn (string $domain): string => Str::endsWith($domain, '/')
+            ->map(fn (string $domain): string => Str::contains($domain, '*') || Str::endsWith($domain, '/')
                 ? $domain
                 : "{$domain}/"
             )
             ->all();
+    }
+
+    private function matchesRedirectDomain(string $value): bool
+    {
+        $redirect = parse_url($value);
+
+        return collect($this->allowedDomains())->contains(function (string $domain) use ($value, $redirect): bool {
+            if (! Str::contains($domain, '*')) {
+                return Str::startsWith($value, $domain);
+            }
+
+            $pattern = parse_url($domain);
+
+            if (! isset($pattern['host'], $redirect['host'])) {
+                return false;
+            }
+
+            $path = $redirect['path'] ?? '';
+
+            return Str::is($pattern['host'], $redirect['host'], ignoreCase: true)
+                && Str::is($pattern['path'] ?? '*', $path)
+                && Str::is($pattern['query'] ?? '*', $redirect['query'] ?? '')
+                && preg_match('#(^|[/\\\\])\.\.?([/\\\\]|$)#', rawurldecode($path)) === 0
+                && Arr::except($pattern, ['host', 'path', 'query']) === Arr::except($redirect, ['host', 'path', 'query']);
+        });
     }
 
     private function hasLocalhostDomain(): bool
