@@ -110,6 +110,45 @@ it('allows internal endpoints on other hosts when the resource is internal', fun
         ->toBe('https://auth.test');
 });
 
+it('accepts an issuer that differs from the advertised authorization server only by a trailing slash', function (string $advertised, string $issuer): void {
+    resolveHosts(['mcp.test' => ['93.184.216.34'], 'auth.test' => ['93.184.216.34']]);
+
+    Http::fake([
+        'https://mcp.test/.well-known/oauth-protected-resource/mcp' => Http::response(['authorization_servers' => [$advertised]]),
+        'https://auth.test/.well-known/oauth-authorization-server*' => Http::response([
+            'issuer' => $issuer,
+            'authorization_endpoint' => 'https://auth.test/authorize',
+            'token_endpoint' => 'https://auth.test/token',
+        ]),
+    ]);
+
+    expect((new AuthServerDiscovery)->discover('https://mcp.test/mcp')->server->issuer)->toBe($issuer);
+})->with([
+    'advertised with slash' => ['https://auth.test/', 'https://auth.test'],
+    'issuer with slash' => ['https://auth.test', 'https://auth.test/'],
+    'path advertised with slash' => ['https://auth.test/tenant/', 'https://auth.test/tenant'],
+]);
+
+it('rejects an issuer that differs from the advertised authorization server by more than a trailing slash', function (string $advertised, string $issuer): void {
+    resolveHosts(['mcp.test' => ['93.184.216.34'], 'auth.test' => ['93.184.216.34']]);
+
+    Http::fake([
+        'https://mcp.test/.well-known/oauth-protected-resource/mcp' => Http::response(['authorization_servers' => [$advertised]]),
+        'https://auth.test/.well-known/oauth-authorization-server*' => Http::response([
+            'issuer' => $issuer,
+            'authorization_endpoint' => 'https://auth.test/authorize',
+            'token_endpoint' => 'https://auth.test/token',
+        ]),
+    ]);
+
+    expect(fn (): DiscoveryResult => (new AuthServerDiscovery)->discover('https://mcp.test/mcp'))
+        ->toThrow(OAuthException::class, 'did not match the expected issuer');
+})->with([
+    'different path' => ['https://auth.test/', 'https://auth.test/tenant'],
+    'double slash' => ['https://auth.test//', 'https://auth.test'],
+    'different host' => ['https://auth.test/', 'https://other.test'],
+]);
+
 it('rejects a registration endpoint on an internal host', function (): void {
     resolveHosts([
         'mcp.test' => ['93.184.216.34'],

@@ -69,7 +69,7 @@ class AuthServerDiscovery
 
         $serverMetadata = $this->fetchMetadata($issuer);
 
-        if (! hash_equals($issuer, $serverMetadata->issuer)) {
+        if (! hash_equals(Str::chopEnd($issuer, '/'), Str::chopEnd($serverMetadata->issuer, '/'))) {
             throw new OAuthException("Authorization server issuer [{$serverMetadata->issuer}] did not match the expected issuer [{$issuer}].");
         }
 
