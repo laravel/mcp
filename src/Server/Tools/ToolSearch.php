@@ -9,6 +9,10 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use InvalidArgumentException;
 use JsonException;
+use Laravel\Mcp\Enums\ErrorCode;
+use Laravel\Mcp\Enums\MetaKey;
+use Laravel\Mcp\Exceptions\InputRequiredException;
+use Laravel\Mcp\Exceptions\JsonRpcException;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
@@ -169,6 +173,10 @@ class ToolSearch
 
         $meta = Arr::except($parentRequest->meta() ?? [], 'progressToken');
 
+        if (is_array($meta[MetaKey::CLIENT_CAPABILITIES->value] ?? null)) {
+            $meta[MetaKey::CLIENT_CAPABILITIES->value] = Arr::except($meta[MetaKey::CLIENT_CAPABILITIES->value], ['elicitation', 'sampling', 'roots']);
+        }
+
         if ($meta !== []) {
             $params['_meta'] = $meta;
         }
@@ -212,6 +220,14 @@ class ToolSearch
                 'notifications' => $notifications,
                 'result' => $result ?? $this->failedResult("Tool [{$name}] returned no result."),
             ];
+        } catch (InputRequiredException) {
+            return $this->inputNotSupported($name);
+        } catch (JsonRpcException $jsonRpcException) {
+            if (! in_array($jsonRpcException->getCode(), [ErrorCode::MISSING_REQUIRED_CLIENT_CAPABILITY->value, ErrorCode::INVALID_REQUEST->value], true)) {
+                throw $jsonRpcException;
+            }
+
+            return $this->inputNotSupported($name);
         } finally {
             if ($hadParentRequest) {
                 $container->instance('mcp.request', $boundParentRequest);
@@ -258,6 +274,17 @@ class ToolSearch
         return [
             'content' => [['type' => 'text', 'text' => $message]],
             'isError' => true,
+        ];
+    }
+
+    /**
+     * @return array{notifications: array<int, Response>, result: array<string, mixed>}
+     */
+    protected function inputNotSupported(string $name): array
+    {
+        return [
+            'notifications' => [],
+            'result' => $this->failedResult("Tool [{$name}] requested user input, which is not supported through tool search."),
         ];
     }
 

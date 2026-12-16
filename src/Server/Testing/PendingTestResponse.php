@@ -8,6 +8,7 @@ use Illuminate\Container\Container;
 use Illuminate\Contracts\Auth\Authenticatable;
 use InvalidArgumentException;
 use Laravel\Mcp\Enums\MetaKey;
+use Laravel\Mcp\Enums\ProtocolVersion;
 use Laravel\Mcp\Exceptions\JsonRpcException;
 use Laravel\Mcp\Server;
 use Laravel\Mcp\Server\Contracts\HasUriTemplate;
@@ -202,7 +203,7 @@ class PendingTestResponse
 
         $response = $this->executeRequest($server, $request);
 
-        return new TestResponse($primitive, $response);
+        return new TestResponse($primitive, $response, $server, $request);
     }
 
     /**
@@ -247,16 +248,15 @@ class PendingTestResponse
      */
     protected function meta(): array
     {
-        return [MetaKey::CLIENT_CAPABILITIES->value => $this->clientCapabilities];
+        return [
+            MetaKey::PROTOCOL_VERSION->value => ProtocolVersion::LATEST->value,
+            MetaKey::CLIENT_CAPABILITIES->value => $this->clientCapabilities,
+        ];
     }
 
     protected function executeRequest(Server $server, JsonRpcRequest $request): mixed
     {
-        try {
-            return (fn (): iterable|JsonRpcResponse => $this->runMethodHandle($request, $this->createContext()))->call($server);
-        } catch (JsonRpcException $jsonRpcException) {
-            return $jsonRpcException->toJsonRpcResponse();
-        }
+        return TestResponse::execute($server, $request);
     }
 
     public function actingAs(Authenticatable $user, ?string $guard = null): static
@@ -300,7 +300,7 @@ class PendingTestResponse
 
         $response = $this->executeRequest($server, $request);
 
-        return new TestResponse($primitive, $response);
+        return new TestResponse($primitive, $response, $server, $request);
     }
 
     /**

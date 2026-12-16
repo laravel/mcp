@@ -12,6 +12,7 @@ use Laravel\Mcp\Enums\ErrorCode;
 use Laravel\Mcp\Enums\Extension;
 use Laravel\Mcp\Enums\MetaKey;
 use Laravel\Mcp\Enums\ProtocolVersion;
+use Laravel\Mcp\Exceptions\InputRequiredException;
 use Laravel\Mcp\Exceptions\JsonRpcException;
 use Laravel\Mcp\Schema\Icon;
 use Laravel\Mcp\Schema\Implementation;
@@ -376,9 +377,11 @@ abstract class Server
             $result = (array) $response->content['result'];
             $result['_meta'][MetaKey::SERVER_INFO->value] = $context->implementation->toArray();
 
+            $resultType = $result['resultType'] ?? 'complete';
+
             $response->content['result'] = [
-                'resultType' => 'complete',
-                ...$this->resolveCacheHints($request, $context),
+                'resultType' => $resultType,
+                ...$resultType === 'complete' ? $this->resolveCacheHints($request, $context) : [],
                 ...$result,
             ];
         }
@@ -458,15 +461,15 @@ abstract class Server
             $this->methods[$request->method],
         );
 
-        $container->instance('mcp.request', $request->toRequest());
+        $container->instance('mcp.request', $request->forServer(static::class)->toRequest());
 
         try {
-            $response = $methodClass->handle($request, $context);
+            return $methodClass->handle($request, $context);
+        } catch (InputRequiredException $inputRequiredException) {
+            return $inputRequiredException->toJsonRpcResponse($request);
         } finally {
             $container->forgetInstance('mcp.request');
         }
-
-        return $response;
     }
 
     /**
