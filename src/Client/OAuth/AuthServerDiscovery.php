@@ -319,11 +319,15 @@ class AuthServerDiscovery
         $host = $this->normalizedHost($this->parse($url)['host']);
 
         if (! $this->isLocalhost($host) && ! $this->isIpAddress($host)) {
-            if (! $resolve || ($this->usesProxy() && ! $this->isLocalName($host))) {
+            if (! $resolve) {
                 return;
             }
 
             if ($this->resolve($host) === []) {
+                if ($this->usesProxy() && ! $this->isLocalName($host)) {
+                    return;
+                }
+
                 throw new OAuthException("OAuth endpoint [{$url}] cannot use a private, internal, or unresolvable host.");
             }
         }
