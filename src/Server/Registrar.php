@@ -186,7 +186,7 @@ class Registrar
 
     public static function registerClientMetadataResolver(): void
     {
-        if (! config('mcp.client_metadata_documents', true)
+        if (! config('mcp.client_metadata_documents', false)
             || ! class_exists(Passport::class)
             || ! property_exists(Passport::class, 'clientResolver')
             || Passport::$clientResolver instanceof Closure) {
@@ -198,7 +198,7 @@ class Registrar
 
     protected static function supportsClientMetadataDocuments(): bool
     {
-        if (! config('mcp.client_metadata_documents', true)
+        if (! config('mcp.client_metadata_documents', false)
             || ! class_exists(Passport::class)
             || ! property_exists(Passport::class, 'clientResolver')
             || ! Passport::$clientUuids

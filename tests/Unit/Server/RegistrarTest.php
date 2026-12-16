@@ -1576,6 +1576,7 @@ it('registers the client metadata resolver and advertises support', function ():
     createOauthClientsTable(withScopesColumn: false);
     Route::get('/oauth/authorize')->name('passport.authorizations.authorize');
     Route::post('/oauth/token')->name('passport.token');
+    config()->set('mcp.client_metadata_documents', true);
 
     (new Registrar)->oauthRoutes();
 
@@ -1591,6 +1592,7 @@ it('does not advertise client metadata documents when they cannot be used', func
     createOauthClientsTable(withScopesColumn: false);
     Route::get('/oauth/authorize')->name('passport.authorizations.authorize');
     Route::post('/oauth/token')->name('passport.token');
+    config()->set('mcp.client_metadata_documents', true);
 
     $setup();
     (new Registrar)->oauthRoutes();
@@ -1617,6 +1619,7 @@ it('stops advertising client metadata documents once they are disabled', functio
     createOauthClientsTable(withScopesColumn: false);
     Route::get('/oauth/authorize')->name('passport.authorizations.authorize');
     Route::post('/oauth/token')->name('passport.token');
+    config()->set('mcp.client_metadata_documents', true);
 
     (new Registrar)->oauthRoutes();
     config()->set('mcp.client_metadata_documents', false);
@@ -1630,6 +1633,7 @@ it('keeps a client resolver registered by the application', function (): void {
     ensureMockClientRepository();
     Route::get('/oauth/authorize')->name('passport.authorizations.authorize');
     Route::post('/oauth/token')->name('passport.token');
+    config()->set('mcp.client_metadata_documents', true);
 
     $resolver = fn (string $id): null => null;
     Passport::resolveClientsUsing($resolver);
@@ -1743,4 +1747,19 @@ it('rejects a non-string token endpoint auth method', function (): void {
         'redirect_uris' => ['http://localhost:3000/callback'],
         'token_endpoint_auth_method' => ['client_secret_post'],
     ])->assertStatus(400)->assertJsonPath('error', 'invalid_client_metadata');
+});
+
+it('does not register the client metadata resolver unless it is enabled', function (): void {
+    ensureMockClientRepository();
+    createOauthClientsTable(withScopesColumn: false);
+    Route::get('/oauth/authorize')->name('passport.authorizations.authorize');
+    Route::post('/oauth/token')->name('passport.token');
+
+    (new Registrar)->oauthRoutes();
+
+    expect(Passport::$clientResolver)->toBeNull();
+
+    $this->getJson('/.well-known/oauth-authorization-server')
+        ->assertOk()
+        ->assertJsonMissingPath('client_id_metadata_document_supported');
 });

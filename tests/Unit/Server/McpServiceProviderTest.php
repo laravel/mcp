@@ -34,6 +34,7 @@ it('registers the client metadata resolver during boot when oauth routes are cac
     Route::get('/.well-known/oauth-authorization-server/{path}', fn (): null => null)->name('mcp.oauth.authorization-server.nested');
     Route::getRoutes()->refreshNameLookups();
     Passport::resolveClientsUsing(null);
+    config()->set('mcp.client_metadata_documents', true);
 
     $provider = new McpServiceProvider($this->app);
     $provider->register();

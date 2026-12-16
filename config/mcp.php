@@ -73,7 +73,7 @@ return [
     |
     */
 
-    'client_metadata_documents' => true,
+    'client_metadata_documents' => false,
 
     /*
     |--------------------------------------------------------------------------
