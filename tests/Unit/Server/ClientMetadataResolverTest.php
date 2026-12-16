@@ -387,3 +387,15 @@ it('limits fetches per document host', function (): void {
 
     expect(resolveMetadataClient('https://other.example.com/client.json'))->not->toBeNull();
 });
+
+it('limits fetches from one ip address across document hosts', function (): void {
+    Http::fake(fn ($request) => Http::response(metadataDocument(['client_id' => (string) $request->url()])));
+
+    foreach (range(1, 300) as $i) {
+        resolveMetadataClient("https://client{$i}.example.com/client.json");
+    }
+
+    expect(resolveMetadataClient('https://client301.example.com/client.json'))->toBeNull();
+
+    Http::assertSentCount(300);
+});

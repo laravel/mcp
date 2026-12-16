@@ -128,7 +128,8 @@ class ClientMetadataResolver
             return $cached['metadata'];
         }
 
-        if (! RateLimiter::attempt('mcp:client-metadata:'.parse_url($url, PHP_URL_HOST).':'.request()->ip(), 30, fn (): true => true)) {
+        if (! RateLimiter::attempt('mcp:client-metadata:'.request()->ip(), 300, fn (): true => true)
+            || ! RateLimiter::attempt('mcp:client-metadata:'.parse_url($url, PHP_URL_HOST).':'.request()->ip(), 30, fn (): true => true)) {
             return $cached['metadata'] ?? null;
         }
 

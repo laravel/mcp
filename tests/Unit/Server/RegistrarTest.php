@@ -31,6 +31,8 @@ function ensureMockClientRepository(): void
 }
 
 afterEach(function (): void {
+    putenv('HTTPS_PROXY');
+
     if (class_exists(Passport::class)) {
         Passport::useClientModel(Client::class);
         Passport::$clientUuids = true;
@@ -1596,8 +1598,6 @@ it('does not advertise client metadata documents when they cannot be used', func
     $this->getJson('/.well-known/oauth-authorization-server')
         ->assertOk()
         ->assertJsonMissingPath('client_id_metadata_document_supported');
-
-    putenv('HTTPS_PROXY');
 })->with([
     'disabled' => [fn () => config()->set('mcp.client_metadata_documents', false)],
     'no client uuids' => [fn (): false => Passport::$clientUuids = false],
