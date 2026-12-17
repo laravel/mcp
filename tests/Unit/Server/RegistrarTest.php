@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Route;
 use Laravel\Mcp\Server\Http\Controllers\OAuthRegisterController;
+use Laravel\Mcp\Server\OAuth\ClientMetadataResolver;
 use Laravel\Mcp\Server\Registrar;
 use Laravel\Passport\Client;
 use Laravel\Passport\ClientRepository;
@@ -30,9 +31,12 @@ function ensureMockClientRepository(): void
 }
 
 afterEach(function (): void {
+    putenv('HTTPS_PROXY');
+
     if (class_exists(Passport::class)) {
         Passport::useClientModel(Client::class);
         Passport::$clientUuids = true;
+        Passport::resolveClientsUsing(null);
     }
 });
 
@@ -1567,6 +1571,82 @@ it('returns a server error when the stateless client cannot be created', functio
     ]);
 });
 
+it('registers the client metadata resolver and advertises support', function (): void {
+    ensureMockClientRepository();
+    createOauthClientsTable(withScopesColumn: false);
+    Route::get('/oauth/authorize')->name('passport.authorizations.authorize');
+    Route::post('/oauth/token')->name('passport.token');
+    config()->set('mcp.client_metadata_documents', true);
+
+    (new Registrar)->oauthRoutes();
+
+    expect((new ReflectionFunction(Passport::$clientResolver))->getClosureThis())->toBeInstanceOf(ClientMetadataResolver::class);
+
+    $this->getJson('/.well-known/oauth-authorization-server')
+        ->assertOk()
+        ->assertJsonPath('client_id_metadata_document_supported', true);
+});
+
+it('does not advertise client metadata documents when they cannot be used', function (Closure $setup): void {
+    ensureMockClientRepository();
+    createOauthClientsTable(withScopesColumn: false);
+    Route::get('/oauth/authorize')->name('passport.authorizations.authorize');
+    Route::post('/oauth/token')->name('passport.token');
+    config()->set('mcp.client_metadata_documents', true);
+
+    $setup();
+    (new Registrar)->oauthRoutes();
+
+    $this->getJson('/.well-known/oauth-authorization-server')
+        ->assertOk()
+        ->assertJsonMissingPath('client_id_metadata_document_supported');
+})->with([
+    'disabled' => [fn () => config()->set('mcp.client_metadata_documents', false)],
+    'no client uuids' => [fn (): false => Passport::$clientUuids = false],
+    'proxy' => [fn (): bool => putenv('HTTPS_PROXY=http://proxy.test:3128')],
+    'no grant types column' => [fn () => createOauthClientsTable(withScopesColumn: false, withGrantTypesColumn: false)],
+    'custom client lookup' => [fn () => app()->instance(ClientRepository::class, new class extends ClientRepository
+    {
+        public function find(string|int $id): ?Client
+        {
+            return null;
+        }
+    })],
+]);
+
+it('stops advertising client metadata documents once they are disabled', function (): void {
+    ensureMockClientRepository();
+    createOauthClientsTable(withScopesColumn: false);
+    Route::get('/oauth/authorize')->name('passport.authorizations.authorize');
+    Route::post('/oauth/token')->name('passport.token');
+    config()->set('mcp.client_metadata_documents', true);
+
+    (new Registrar)->oauthRoutes();
+    config()->set('mcp.client_metadata_documents', false);
+
+    $this->getJson('/.well-known/oauth-authorization-server')
+        ->assertOk()
+        ->assertJsonMissingPath('client_id_metadata_document_supported');
+});
+
+it('keeps a client resolver registered by the application', function (): void {
+    ensureMockClientRepository();
+    Route::get('/oauth/authorize')->name('passport.authorizations.authorize');
+    Route::post('/oauth/token')->name('passport.token');
+    config()->set('mcp.client_metadata_documents', true);
+
+    $resolver = fn (string $id): null => null;
+    Passport::resolveClientsUsing($resolver);
+
+    (new Registrar)->oauthRoutes();
+
+    expect(Passport::$clientResolver)->toBe($resolver);
+
+    $this->getJson('/.well-known/oauth-authorization-server')
+        ->assertOk()
+        ->assertJsonMissingPath('client_id_metadata_document_supported');
+});
+
 it('registers a confidential client when a secret auth method is requested', function (string $method): void {
     prepareOauthRegistration();
 
@@ -1667,4 +1747,19 @@ it('rejects a non-string token endpoint auth method', function (): void {
         'redirect_uris' => ['http://localhost:3000/callback'],
         'token_endpoint_auth_method' => ['client_secret_post'],
     ])->assertStatus(400)->assertJsonPath('error', 'invalid_client_metadata');
+});
+
+it('does not register the client metadata resolver unless it is enabled', function (): void {
+    ensureMockClientRepository();
+    createOauthClientsTable(withScopesColumn: false);
+    Route::get('/oauth/authorize')->name('passport.authorizations.authorize');
+    Route::post('/oauth/token')->name('passport.token');
+
+    (new Registrar)->oauthRoutes();
+
+    expect(Passport::$clientResolver)->toBeNull();
+
+    $this->getJson('/.well-known/oauth-authorization-server')
+        ->assertOk()
+        ->assertJsonMissingPath('client_id_metadata_document_supported');
 });

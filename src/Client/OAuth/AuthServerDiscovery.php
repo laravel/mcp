@@ -314,6 +314,15 @@ class AuthServerDiscovery
         $this->requireNotInternal($url, $resourceUrl);
     }
 
+    public function requirePublic(string $url): void
+    {
+        $host = $this->normalizedHost($this->parse($url)['host']);
+
+        if ($this->usesProxy() || $this->isInternalHost($host) || (! $this->isIpAddress($host) && $this->resolve($host) === [])) {
+            throw new OAuthException("URL [{$url}] cannot use a proxy or a private, internal, or unresolvable host.");
+        }
+    }
+
     protected function requireNotInternal(string $url, string $resourceUrl, bool $resolve = true): void
     {
         $host = $this->normalizedHost($this->parse($url)['host']);
@@ -344,7 +353,7 @@ class AuthServerDiscovery
         return Str::endsWith('.'.rtrim($host, '.'), ['.localhost', '.local', '.internal', '.test']);
     }
 
-    protected function usesProxy(): bool
+    public function usesProxy(): bool
     {
         foreach (['HTTPS_PROXY', 'https_proxy', 'ALL_PROXY', 'all_proxy'] as $variable) {
             if (getenv($variable)) {
