@@ -958,6 +958,32 @@ it('rejects redirect URIs with userinfo', function (string $uri, array $domains)
     ['https://user:pass@example.com/cb', ['*']],
 ]);
 
+it('rejects redirect URIs with a fragment', function (string $uri, array $domains): void {
+    ensureMockClientRepository();
+
+    $registrar = new Registrar;
+    $registrar->oauthRoutes();
+
+    config()->set('mcp.redirect_domains', $domains);
+    config()->set('mcp.custom_schemes', ['cursor']);
+
+    $this->app->instance(ClientRepository::class, new ClientRepository);
+
+    $response = $this->postJson('/oauth/register', [
+        'client_name' => 'Test Client',
+        'redirect_uris' => [$uri],
+    ]);
+
+    $response->assertStatus(400)
+        ->assertJson(['error' => 'invalid_redirect_uri']);
+})->with([
+    ['https://example.com/callback#https://evil.example', ['https://example.com']],
+    ['https://example.com/callback#', ['https://example.com']],
+    ['http://localhost:53123/callback#frag', ['http://localhost']],
+    ['https://example.com/callback#frag', ['*']],
+    ['cursor://callback#frag', []],
+]);
+
 it('does not allow https localhost URLs via localhost redirect domain', function (): void {
     ensureMockClientRepository();
 
