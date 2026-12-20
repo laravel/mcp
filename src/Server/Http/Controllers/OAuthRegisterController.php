@@ -278,6 +278,10 @@ class OAuthRegisterController
 
     protected function isValidRedirectUri(string $value): bool
     {
+        if (str_contains($value, '#')) {
+            return false;
+        }
+
         $scheme = parse_url($value, PHP_URL_SCHEME);
 
         if (! is_string($scheme)) {
