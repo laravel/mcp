@@ -64,6 +64,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Client ID Metadata Documents
+    |--------------------------------------------------------------------------
+    |
+    | When enabled, an OAuth client may use the HTTPS URL of a metadata document
+    | as its client ID. That document is fetched, validated, and cached, and
+    | the client is only stored after a user approves its first request.
+    |
+    */
+
+    'client_metadata_documents' => false,
+
+    /*
+    |--------------------------------------------------------------------------
     | Tool Search
     |--------------------------------------------------------------------------
     |

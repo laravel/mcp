@@ -8,6 +8,11 @@ use stdClass;
 
 class ClientRepository
 {
+    public function find(string|int $id): ?Client
+    {
+        return null;
+    }
+
     public function createAuthorizationCodeGrantClient(string $name, array $redirectUris, bool $confidential = true, $user = null, bool $enableDeviceFlow = false): stdClass
     {
         return (object) [
