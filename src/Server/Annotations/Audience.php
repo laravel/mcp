@@ -30,7 +30,7 @@ class Audience extends Annotation
             }
         }
 
-        $this->value = array_map(fn (Role $role) => $role->value, $roles);
+        $this->value = array_map(fn (Role $role): string => $role->value, $roles);
     }
 
     public function key(): string
