@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\URL;
@@ -63,23 +64,16 @@ it('resolves an unsaved client from a metadata document', function (): void {
         ->and($client->scopes)->toBe(['mcp:use']);
 });
 
-it('names the client after the document host when it has no client name', function (?string $name): void {
-    Http::fake([METADATA_URL => Http::response(metadataDocument(['client_name' => $name]))]);
-
-    expect(resolveMetadataClient()?->name)->toBe('client.example.com');
-})->with([
-    'null' => [null],
-    'empty' => [''],
-]);
-
-it('accepts documents without a client name', function (): void {
-    $document = metadataDocument();
-    unset($document['client_name']);
-
+it('rejects documents without a client name', function (array $document): void {
     Http::fake([METADATA_URL => Http::response($document)]);
 
-    expect(resolveMetadataClient()?->name)->toBe('client.example.com');
-});
+    expect(resolveMetadataClient())->toBeNull();
+})->with([
+    'missing' => [Arr::except(metadataDocument(), 'client_name')],
+    'null' => [metadataDocument(['client_name' => null])],
+    'empty' => [metadataDocument(['client_name' => ''])],
+    'blank' => [metadataDocument(['client_name' => ' '])],
+]);
 
 it('ignores identifiers that are not metadata urls', function (string $id): void {
     Http::fake();
@@ -507,4 +501,23 @@ it('accepts any localhost port through consent and approval', function (): void 
 
     $this->get('/oauth/authorize?redirect_uri='.urlencode('http://localhost:54321/callback'))->assertExactJson($redirectUris);
     $this->post('/oauth/authorize')->assertExactJson($redirectUris);
+});
+
+it('limits how many documents one ip address can fetch at the same time', function (): void {
+    $sent = 0;
+
+    Http::fake(function ($request) use (&$sent) {
+        $sent++;
+
+        if ($sent < 10) {
+            resolveMetadataClient("https://client{$sent}.example.com/client.json");
+        }
+
+        return Http::response(metadataDocument(['client_id' => (string) $request->url()]));
+    });
+
+    resolveMetadataClient('https://client.example.com/client.json');
+
+    expect($sent)->toBe(5)
+        ->and(resolveMetadataClient('https://later.example.com/client.json'))->not->toBeNull();
 });

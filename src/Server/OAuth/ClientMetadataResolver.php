@@ -7,6 +7,8 @@ namespace Laravel\Mcp\Server\OAuth;
 use GuzzleHttp\Exception\TransferException;
 use GuzzleHttp\Psr7\Exception\MalformedUriException;
 use Illuminate\Container\Container;
+use Illuminate\Contracts\Cache\Lock;
+use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
@@ -46,7 +48,7 @@ class ClientMetadataResolver
         }
 
         $attributes = $permitted === null ? [] : [
-            'name' => ($permitted['client_name'] ?? null) ?: parse_url($id, PHP_URL_HOST),
+            'name' => $permitted['client_name'],
             'logo_uri' => $permitted['logo_uri'] ?? null,
             'client_uri' => $permitted['client_uri'] ?? null,
         ];
@@ -145,6 +147,12 @@ class ClientMetadataResolver
             return $cached['metadata'] ?? null;
         }
 
+        $slot = $this->acquireFetchSlot();
+
+        if ($slot === false) {
+            return $cached['metadata'] ?? null;
+        }
+
         try {
             $discovery = Container::getInstance()->make(AuthServerDiscovery::class);
             $discovery->requirePublic($url);
@@ -155,6 +163,8 @@ class ClientMetadataResolver
                 ->get($url);
         } catch (ConnectionException|TransferException|MalformedUriException|OAuthException) {
             return $cached['metadata'] ?? null;
+        } finally {
+            $slot?->release();
         }
 
         if ($response->serverError() || $response->status() === 429) {
@@ -188,6 +198,25 @@ class ClientMetadataResolver
         return $metadata;
     }
 
+    protected function acquireFetchSlot(): Lock|false|null
+    {
+        $store = Cache::getStore();
+
+        if (! $store instanceof LockProvider) {
+            return null;
+        }
+
+        foreach (range(1, 5) as $slot) {
+            $lock = $store->lock('mcp:client-metadata:'.request()->ip().':slot:'.$slot, 60);
+
+            if ($lock->get()) {
+                return $lock;
+            }
+        }
+
+        return false;
+    }
+
     /**
      * @return array<string, mixed>|null
      */
@@ -201,6 +230,7 @@ class ClientMetadataResolver
 
         if (! is_array($document)
             || ($document['client_id'] ?? null) !== $url
+            || blank($document['client_name'] ?? null)
             || ($document['token_endpoint_auth_method'] ?? 'none') !== 'none'
             || ! in_array('authorization_code', (array) ($document['grant_types'] ?? ['authorization_code']), true)
             || ! in_array('code', (array) ($document['response_types'] ?? ['code']), true)
