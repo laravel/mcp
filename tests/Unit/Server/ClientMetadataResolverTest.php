@@ -288,6 +288,19 @@ it('rejects the stored client when its document is gone', function (): void {
         ->and($stored->fresh()->name)->toBe('Stored Name');
 });
 
+it('rejects the stored client when its document cannot be fetched and nothing is cached', function (): void {
+    $stored = Passport::client()->forceFill([
+        'id' => 'stored-client',
+        'name' => 'Stored Name',
+        'redirect_uris' => ['https://client.example.com/callback'],
+    ]);
+    $stored->save();
+
+    Http::fake([METADATA_URL => Http::response('', 503)]);
+
+    expect(resolveMetadataClient(stored: $stored)?->revoked)->toBeTrue();
+});
+
 it('does not add redirect uris to a stored client', function (): void {
     $stored = Passport::client()->forceFill([
         'id' => 'stored-client',

@@ -158,6 +158,18 @@ it('does not show metadata document details for other clients', function (): voi
         ->and($html)->not->toContain('This application runs on your device.');
 });
 
+it('warns when the request redirects to a custom scheme the client lists beside a remote uri', function (): void {
+    $this->withoutVite();
+    config()->set('mcp.custom_schemes', ['cursor']);
+
+    $html = renderAuthorize(
+        Request::create('/oauth/authorize', 'GET', ['client_id' => 'https://client.example.com/metadata.json', 'redirect_uri' => 'cursor://callback']),
+        ['redirect_uris' => ['https://client.example.com/callback', 'cursor://callback']],
+    );
+
+    expect($html)->toContain('This application runs on your device.');
+});
+
 it('warns when a metadata document client only redirects to a custom scheme', function (): void {
     $this->withoutVite();
     config()->set('mcp.custom_schemes', ['cursor']);

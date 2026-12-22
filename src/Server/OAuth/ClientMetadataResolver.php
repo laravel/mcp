@@ -39,13 +39,9 @@ class ClientMetadataResolver
         }
 
         $metadata = $this->metadata($id);
-        $metadata = is_array($metadata) ? ($this->permitted($metadata) ?? false) : $metadata;
+        $metadata = is_array($metadata) ? $this->permitted($metadata) : null;
 
         if ($metadata === null) {
-            return null;
-        }
-
-        if ($metadata === false) {
             return $stored?->forceFill(['revoked' => true]);
         }
 
