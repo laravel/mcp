@@ -25,19 +25,7 @@ trait ValidatesClientMetadata
                     return;
                 }
 
-                if (! in_array(parse_url($value, PHP_URL_SCHEME), ['http', 'https'], true)) {
-                    return;
-                }
-
-                if (in_array('*', config('mcp.redirect_domains', []), true)) {
-                    return;
-                }
-
-                if ($this->hasLocalhostDomain() && $this->isLocalhostUrl($value)) {
-                    return;
-                }
-
-                if (! $this->matchesRedirectDomain($value)) {
+                if (! $this->isPermittedRedirectUri($value)) {
                     $fail($attribute.' is not a permitted redirect domain.');
                 }
             }],
@@ -72,6 +60,23 @@ trait ValidatesClientMetadata
         $host = parse_url($value, PHP_URL_HOST);
 
         return in_array($scheme, $allowedSchemes, true) && is_string($host) && $host !== '';
+    }
+
+    protected function isPermittedRedirectUri(string $value): bool
+    {
+        if (! in_array(parse_url($value, PHP_URL_SCHEME), ['http', 'https'], true)) {
+            return true;
+        }
+
+        if (in_array('*', config('mcp.redirect_domains', []), true)) {
+            return true;
+        }
+
+        if ($this->hasLocalhostDomain() && $this->isLocalhostUrl($value)) {
+            return true;
+        }
+
+        return $this->matchesRedirectDomain($value);
     }
 
     protected function isLocalhostUrl(string $url): bool

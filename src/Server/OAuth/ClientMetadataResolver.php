@@ -39,24 +39,31 @@ class ClientMetadataResolver
         }
 
         $metadata = $this->metadata($id);
-        $metadata = is_array($metadata) ? $this->permitted($metadata) : null;
+        $permitted = is_array($metadata) ? $this->permitted($metadata) : null;
 
-        if ($metadata === null) {
-            return $stored?->forceFill(['revoked' => true]);
+        if ($permitted === null && ! $stored instanceof Model) {
+            return null;
         }
 
-        $attributes = [
-            'name' => ($metadata['client_name'] ?? null) ?: parse_url($id, PHP_URL_HOST),
-            'redirect_uris' => array_values($metadata['redirect_uris']),
-            'logo_uri' => $metadata['logo_uri'] ?? null,
-            'client_uri' => $metadata['client_uri'] ?? null,
+        $attributes = $permitted === null ? [] : [
+            'name' => ($permitted['client_name'] ?? null) ?: parse_url($id, PHP_URL_HOST),
+            'logo_uri' => $permitted['logo_uri'] ?? null,
+            'client_uri' => $permitted['client_uri'] ?? null,
         ];
 
+        $redirectUris = $metadata === null
+            ? $this->permittedRedirectUris(Cache::get($this->cacheKey($id).':redirect-uris'))
+            : ($permitted['redirect_uris'] ?? []);
+
         if (! $stored instanceof Model) {
-            return Passport::client()->forceFill([...$attributes, 'scopes' => [Registrar::OAUTH_SCOPE]]);
+            return Passport::client()->forceFill([
+                ...$attributes,
+                'redirect_uris' => $this->withRequestedLocalhostPort($redirectUris),
+                'scopes' => [Registrar::OAUTH_SCOPE],
+            ]);
         }
 
-        $redirectUris = array_values(array_intersect($attributes['redirect_uris'], Arr::wrap($stored->getAttribute('redirect_uris'))));
+        $redirectUris = array_values(array_intersect($redirectUris, Arr::wrap($stored->getAttribute('redirect_uris'))));
 
         if ($redirectUris === []) {
             return $stored->forceFill(['revoked' => true]);
@@ -64,13 +71,13 @@ class ClientMetadataResolver
 
         $columns = once(fn (): array => $stored->getConnection()->getSchemaBuilder()->getColumnListing($stored->getTable()));
 
-        $stored->forceFill(Arr::only(Arr::except($attributes, ['redirect_uris']), $columns));
+        $stored->forceFill(Arr::only($attributes, $columns));
 
         if ($stored->isDirty()) {
             $stored->save();
         }
 
-        $stored->setAttribute('redirect_uris', $redirectUris)->syncOriginalAttribute('redirect_uris');
+        $stored->setAttribute('redirect_uris', $this->withRequestedLocalhostPort($redirectUris))->syncOriginalAttribute('redirect_uris');
 
         return $stored;
     }
@@ -94,7 +101,7 @@ class ClientMetadataResolver
 
         $parts = parse_url($id);
 
-        if (! is_array($parts) || isset($parts['user']) || isset($parts['fragment']) || ($parts['port'] ?? 443) !== 443 || $this->isOwnHost($parts['host'] ?? '')) {
+        if (! is_array($parts) || isset($parts['user']) || isset($parts['fragment']) || ($parts['port'] ?? 443) !== 443 || ! $this->isFetchableHost($parts['host'] ?? '')) {
             return false;
         }
 
@@ -103,12 +110,21 @@ class ClientMetadataResolver
         return trim($parts['path'] ?? '', '/') !== '' && array_intersect($segments, ['.', '..']) === [];
     }
 
+    protected function isFetchableHost(string $host): bool
+    {
+        return preg_match('/^(\[[0-9a-f:.]+\]|[a-z0-9._-]*[a-z0-9])$/iD', $host) === 1 && ! $this->isOwnHost($host);
+    }
+
     protected function isOwnHost(string $host): bool
     {
-        return in_array(strtolower($host), [
-            parse_url(url('/'), PHP_URL_HOST),
-            parse_url((string) config('mcp.authorization_server'), PHP_URL_HOST),
-        ], true);
+        return collect([url('/'), (string) config('mcp.authorization_server')])->contains(
+            fn (string $url): bool => strtolower(rtrim((string) parse_url($url, PHP_URL_HOST), '.')) === strtolower($host)
+        );
+    }
+
+    protected function cacheKey(string $url): string
+    {
+        return 'mcp:client-metadata:'.hash('sha256', $url);
     }
 
     /**
@@ -116,7 +132,7 @@ class ClientMetadataResolver
      */
     protected function metadata(string $url): array|false|null
     {
-        $key = 'mcp:client-metadata:'.hash('sha256', $url);
+        $key = $this->cacheKey($url);
         $cached = Cache::get($key);
         $cached = is_array($cached) ? $cached : null;
 
@@ -124,8 +140,8 @@ class ClientMetadataResolver
             return $cached['metadata'];
         }
 
-        if (! RateLimiter::attempt('mcp:client-metadata:'.request()->ip(), 300, fn (): true => true)
-            || ! RateLimiter::attempt('mcp:client-metadata:'.parse_url($url, PHP_URL_HOST).':'.request()->ip(), 30, fn (): true => true)) {
+        if (! RateLimiter::attempt('mcp:client-metadata:'.request()->ip(), 60, fn (): true => true)
+            || ! RateLimiter::attempt('mcp:client-metadata:'.strtolower((string) parse_url($url, PHP_URL_HOST)).':'.request()->ip(), 30, fn (): true => true)) {
             return $cached['metadata'] ?? null;
         }
 
@@ -134,6 +150,7 @@ class ClientMetadataResolver
             $discovery->requirePublic($url);
 
             $response = $discovery->pin($this->oAuthRequest())
+                ->withOptions(['decode_content' => false])
                 ->withHeaders(array_filter(['If-None-Match' => $cached['etag'] ?? null]))
                 ->get($url);
         } catch (ConnectionException|TransferException|MalformedUriException|OAuthException) {
@@ -148,10 +165,18 @@ class ClientMetadataResolver
             ? $cached['metadata']
             : $this->validate($url, $response);
 
-        if ($metadata === null || Str::contains(strtolower($response->header('Cache-Control')), 'no-store')) {
+        if ($metadata === null) {
             Cache::forget($key);
+            Cache::forget($key.':redirect-uris');
 
-            return $metadata ?? false;
+            return false;
+        }
+
+        if (Str::contains(strtolower($response->header('Cache-Control')), 'no-store')) {
+            Cache::forget($key);
+            Cache::put($key.':redirect-uris', $metadata['redirect_uris'], now()->addDay());
+
+            return $metadata;
         }
 
         Cache::put($key, [
@@ -184,7 +209,9 @@ class ClientMetadataResolver
             return null;
         }
 
-        return $this->permitted($document);
+        return $this->permitted($document) === null
+            ? null
+            : Arr::only($document, ['client_name', 'redirect_uris', 'logo_uri', 'client_uri']);
     }
 
     /**
@@ -193,9 +220,53 @@ class ClientMetadataResolver
      */
     protected function permitted(array $document): ?array
     {
-        $validator = Validator::make($document, $this->clientMetadataRules());
+        $validator = Validator::make([
+            ...$document,
+            'redirect_uris' => $this->permittedRedirectUris($document['redirect_uris'] ?? null),
+        ], $this->clientMetadataRules());
 
         return $validator->fails() ? null : Arr::except($validator->validated(), ['name']);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    protected function permittedRedirectUris(mixed $redirectUris): array
+    {
+        return array_values(array_filter(
+            is_array($redirectUris) ? $redirectUris : [],
+            fn (mixed $uri): bool => is_string($uri) && $this->isValidRedirectUri($uri) && $this->isPermittedRedirectUri($uri),
+        ));
+    }
+
+    /**
+     * @param  array<int, string>  $redirectUris
+     * @return array<int, string>
+     */
+    protected function withRequestedLocalhostPort(array $redirectUris): array
+    {
+        $request = request();
+        $approving = $request->routeIs('passport.authorizations.approve');
+        $session = $request->hasSession() ? $request->session() : null;
+        $requested = $approving ? $session?->get('mcp.localhost_redirect_uri') : $request->input('redirect_uri');
+
+        if (! is_string($requested)
+            || in_array($requested, $redirectUris, true)
+            || ! $this->isPermittedRedirectUri($requested)
+            || ! in_array($this->withoutLocalhostPort($requested), array_map($this->withoutLocalhostPort(...), $redirectUris), true)) {
+            return $redirectUris;
+        }
+
+        if (! $approving) {
+            $session?->put('mcp.localhost_redirect_uri', $requested);
+        }
+
+        return [...$redirectUris, $requested];
+    }
+
+    protected function withoutLocalhostPort(string $uri): string
+    {
+        return (string) preg_replace('#^http://localhost:\d{1,5}(?=[/?]|$)#D', 'http://localhost', $uri);
     }
 
     protected function freshness(Response $response): int

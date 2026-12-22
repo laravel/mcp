@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\URL;
 use Laravel\Mcp\Client\OAuth\AuthServerDiscovery;
 use Laravel\Mcp\Server\OAuth\ClientMetadataResolver;
@@ -97,6 +98,8 @@ it('ignores identifiers that are not metadata urls', function (string $id): void
     'encoded dot segment' => ['https://client.example.com/a/%2E%2e/metadata.json'],
     'uppercase scheme' => ['HTTPS://client.example.com/metadata.json'],
     'non default port' => ['https://client.example.com:8443/metadata.json'],
+    'trailing dot host' => ['https://client.example.com./metadata.json'],
+    'non ascii host' => ['https://сlient.example.com/metadata.json'],
 ]);
 
 it('ignores metadata urls on the application or authorization server', function (string $id): void {
@@ -405,11 +408,103 @@ it('limits fetches per document host', function (): void {
 it('limits fetches from one ip address across document hosts', function (): void {
     Http::fake(fn ($request) => Http::response(metadataDocument(['client_id' => (string) $request->url()])));
 
-    foreach (range(1, 300) as $i) {
+    foreach (range(1, 60) as $i) {
         resolveMetadataClient("https://client{$i}.example.com/client.json");
     }
 
-    expect(resolveMetadataClient('https://client301.example.com/client.json'))->toBeNull();
+    expect(resolveMetadataClient('https://client61.example.com/client.json'))->toBeNull();
 
-    Http::assertSentCount(300);
+    Http::assertSentCount(60);
+});
+
+it('counts fetches for one document host regardless of letter case', function (): void {
+    Http::fake(fn ($request) => Http::response(metadataDocument(['client_id' => 'https://CLIENT.example.com/client.json'])));
+
+    foreach (range(1, 30) as $i) {
+        resolveMetadataClient("https://client.example.com/clients/{$i}.json");
+    }
+
+    expect(resolveMetadataClient('https://CLIENT.example.com/client.json'))->toBeNull();
+
+    Http::assertSentCount(30);
+});
+
+it('does not decompress documents', function (): void {
+    $decodes = null;
+
+    Http::fake(function ($request, array $options) use (&$decodes) {
+        $decodes = $options['decode_content'] ?? true;
+
+        return Http::response(metadataDocument());
+    });
+
+    resolveMetadataClient();
+
+    expect($decodes)->toBeFalse();
+});
+
+it('drops redirect uris that are not permitted and keeps the rest', function (): void {
+    config()->set('mcp.redirect_domains', ['https://client.example.com']);
+    Http::fake([METADATA_URL => Http::response(metadataDocument(['redirect_uris' => [
+        'http://127.0.0.1:33418/',
+        'cursor://callback',
+        'https://client.example.com/callback',
+    ]]))]);
+
+    expect(resolveMetadataClient()?->redirect_uris)->toBe(['https://client.example.com/callback']);
+});
+
+it('applies the current redirect domains to every uri of a cached document', function (): void {
+    config()->set('mcp.redirect_domains', ['https://client.example.com']);
+    Http::fake([METADATA_URL => Http::response(metadataDocument(['redirect_uris' => [
+        'https://client.example.com/callback',
+        'https://other.example.com/callback',
+    ]]), 200, ['Cache-Control' => 'max-age=600'])]);
+
+    resolveMetadataClient();
+    config()->set('mcp.redirect_domains', ['*']);
+
+    expect(resolveMetadataClient()?->redirect_uris)->toBe(['https://client.example.com/callback', 'https://other.example.com/callback']);
+
+    Http::assertSentCount(1);
+});
+
+it('keeps a stored client for one day when its no store document cannot be fetched', function (): void {
+    $this->freezeTime();
+
+    $stored = Passport::client()->forceFill([
+        'id' => 'stored-client',
+        'name' => 'Example Client',
+        'redirect_uris' => ['https://client.example.com/callback', 'https://client.example.com/dropped'],
+    ]);
+    $stored->save();
+
+    Http::fakeSequence(METADATA_URL)
+        ->push(metadataDocument(), 200, ['Cache-Control' => 'no-store'])
+        ->push('', 503)
+        ->push('', 503);
+
+    resolveMetadataClient(stored: $stored->fresh());
+    $this->travel(23)->hours();
+
+    $client = resolveMetadataClient(stored: $stored->fresh());
+
+    expect($client->revoked)->toBeNull()
+        ->and($client->redirect_uris)->toBe(['https://client.example.com/callback']);
+
+    $this->travel(2)->hours();
+
+    expect(resolveMetadataClient(stored: $stored->fresh())->revoked)->toBeTrue();
+});
+
+it('accepts any localhost port through consent and approval', function (): void {
+    Http::fake([METADATA_URL => Http::response(metadataDocument(['redirect_uris' => ['http://localhost/callback']]))]);
+
+    Route::middleware('web')->get('/oauth/authorize', fn () => resolveMetadataClient()->redirect_uris);
+    Route::middleware('web')->post('/oauth/authorize', fn () => resolveMetadataClient()->redirect_uris)->name('passport.authorizations.approve');
+
+    $redirectUris = ['http://localhost/callback', 'http://localhost:54321/callback'];
+
+    $this->get('/oauth/authorize?redirect_uri='.urlencode('http://localhost:54321/callback'))->assertExactJson($redirectUris);
+    $this->post('/oauth/authorize')->assertExactJson($redirectUris);
 });
