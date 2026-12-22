@@ -204,6 +204,7 @@ it('does not fetch documents from private or unresolvable hosts', function (arra
 ]);
 
 it('caches documents for their max age', function (): void {
+    $this->freezeTime();
     Http::fake([METADATA_URL => Http::response(metadataDocument(), 200, ['Cache-Control' => 'max-age=600'])]);
 
     resolveMetadataClient();
