@@ -92,7 +92,7 @@ abstract class Tool extends Primitive
 
             $this->setMeta('ui', [
                 'resourceUri' => $appResource->uri(),
-                'visibility' => array_map(fn (Visibility $visiblity) => $visiblity->value, $rendersApp->visibility),
+                'visibility' => array_map(fn (Visibility $visiblity): string => $visiblity->value, $rendersApp->visibility),
             ]);
         }
 
