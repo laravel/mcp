@@ -167,11 +167,21 @@ it('rejects invalid metadata documents', function (mixed $body): void {
     'client secret expiry' => [metadataDocument(['client_secret_expires_at' => 0])],
     'shared secret jwt' => [metadataDocument(['token_endpoint_auth_method' => 'client_secret_jwt'])],
     'private key jwt' => [metadataDocument(['token_endpoint_auth_method' => 'private_key_jwt'])],
+    'no supported auth method' => [Arr::except(metadataDocument(['token_endpoint_auth_methods_supported' => ['private_key_jwt']]), 'token_endpoint_auth_method')],
     'unsupported grant types' => [metadataDocument(['grant_types' => ['client_credentials']])],
     'unsupported response types' => [metadataDocument(['response_types' => ['token']])],
     'not json' => ['<html></html>'],
     'too large' => [metadataDocument(['client_name' => 'Example', 'padding' => str_repeat('a', 5120)])],
 ]);
+
+it('accepts documents that support public clients but prefer another auth method', function (): void {
+    Http::fake([METADATA_URL => Http::response(metadataDocument([
+        'token_endpoint_auth_method' => 'private_key_jwt',
+        'token_endpoint_auth_methods_supported' => ['none', 'private_key_jwt'],
+    ]))]);
+
+    expect(resolveMetadataClient()?->name)->toBe('Example Client');
+});
 
 it('only accepts documents served with an ok status', function (): void {
     Http::fake([METADATA_URL => Http::response(metadataDocument(), 203)]);

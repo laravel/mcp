@@ -231,7 +231,7 @@ class ClientMetadataResolver
         if (! is_array($document)
             || ($document['client_id'] ?? null) !== $url
             || blank($document['client_name'] ?? null)
-            || ($document['token_endpoint_auth_method'] ?? 'none') !== 'none'
+            || ! in_array('none', (array) ($document['token_endpoint_auth_methods_supported'] ?? $document['token_endpoint_auth_method'] ?? 'none'), true)
             || ! in_array('authorization_code', (array) ($document['grant_types'] ?? ['authorization_code']), true)
             || ! in_array('code', (array) ($document['response_types'] ?? ['code']), true)
             || array_key_exists('client_secret', $document)
