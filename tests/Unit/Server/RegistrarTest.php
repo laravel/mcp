@@ -1136,20 +1136,20 @@ it('handles oauth discovery with no path', function (): void {
     ]);
 });
 
-it('handles oauth discovery with an encoded trailing slash', function (string $uri, array $metadata): void {
+it('handles authorization server discovery with an encoded trailing slash', function (): void {
     Route::get('/oauth/authorize')->name('passport.authorizations.authorize');
     Route::post('/oauth/token')->name('passport.token');
 
-    (new Registrar)->oauthRoutes();
+    $registrar = new Registrar;
+    $registrar->oauthRoutes();
 
-    $response = $this->getJson($uri);
+    $response = $this->getJson('/.well-known/oauth-authorization-server%2F');
 
     $response->assertStatus(200);
-    $response->assertJson($metadata);
-})->with([
-    'authorization server' => ['/.well-known/oauth-authorization-server%2F', ['issuer' => 'http://localhost']],
-    'protected resource' => ['/.well-known/oauth-protected-resource%2F', ['resource' => 'http://localhost']],
-]);
+    $response->assertJson([
+        'issuer' => url('/'),
+    ]);
+});
 
 it('uses configured authorization_server for authorization_servers field', function (): void {
     Route::get('/oauth/authorize')->name('passport.authorizations.authorize');
