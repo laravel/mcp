@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use Illuminate\Contracts\Http\Kernel;
-use Illuminate\Support\Facades\Route;
 use Laravel\Mcp\Server\McpServiceProvider;
 use Laravel\Mcp\Server\Middleware\AddAuthorizationFramingHeaders;
 use Laravel\Mcp\Server\OAuth\ClientMetadataResolver;
@@ -26,13 +25,11 @@ it('registers mcp scope during boot', function (): void {
     expect(Passport::$scopes['custom'])->toBe('Custom scope');
 });
 
-it('registers the client metadata resolver during boot when oauth routes are cached', function (): void {
+it('registers the client metadata resolver during boot before cached routes are loaded', function (): void {
     if (! class_exists(Passport::class)) {
         require_once __DIR__.'/../../Fixtures/PassportPassport.php';
     }
 
-    Route::get('/.well-known/oauth-authorization-server/{path}', fn (): null => null)->name('mcp.oauth.authorization-server.nested');
-    Route::getRoutes()->refreshNameLookups();
     Passport::resolveClientsUsing(null);
     config()->set('mcp.client_metadata_documents', true);
 

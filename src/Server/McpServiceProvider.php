@@ -148,10 +148,7 @@ class McpServiceProvider extends ServiceProvider
     {
         $this->app->booted(function (): void {
             Registrar::ensureMcpScope();
-
-            if (Route::has('mcp.oauth.authorization-server.nested')) {
-                Registrar::registerClientMetadataResolver();
-            }
+            Registrar::registerClientMetadataResolver();
         });
     }
 }
