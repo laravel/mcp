@@ -384,7 +384,6 @@ it('answers a legacy request whose numeric id overflows to infinity with a 400',
 
     expect($response->json())->toEqual([
         'jsonrpc' => '2.0',
-        'id' => null,
         'error' => [
             'code' => -32022,
             'message' => 'Unsupported protocol version',
@@ -407,7 +406,7 @@ it('rejects a request whose header contradicts the body and whose numeric id ove
 
     $response->assertStatus(400);
 
-    expect($response->json('id'))->toBeNull()
+    expect($response->json())->not->toHaveKey('id')
         ->and($response->json('error.code'))->toBe(-32020);
 });
 

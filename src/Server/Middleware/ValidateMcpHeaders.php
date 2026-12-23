@@ -55,7 +55,7 @@ class ValidateMcpHeaders
 
         return response()->json([
             'jsonrpc' => '2.0',
-            'id' => $id,
+            ...$id === null ? [] : ['id' => $id],
             'error' => [
                 'code' => ErrorCode::HEADER_MISMATCH->value,
                 'message' => $mismatch,
@@ -78,7 +78,7 @@ class ValidateMcpHeaders
         if (in_array($version, ProtocolVersion::serverSupported(), true)) {
             return response()->json([
                 'jsonrpc' => '2.0',
-                'id' => $id,
+                ...$id === null ? [] : ['id' => $id],
                 'error' => [
                     'code' => ErrorCode::INVALID_PARAMS->value,
                     'message' => 'Invalid params: The request [_meta] is missing the required [io.modelcontextprotocol/protocolVersion] member.',
@@ -88,7 +88,7 @@ class ValidateMcpHeaders
 
         return response()->json([
             'jsonrpc' => '2.0',
-            'id' => $id,
+            ...$id === null ? [] : ['id' => $id],
             'error' => [
                 'code' => ErrorCode::UNSUPPORTED_PROTOCOL_VERSION->value,
                 'message' => 'Unsupported protocol version',
