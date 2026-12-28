@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Mcp\Server;
 
 use Closure;
+use Composer\InstalledVersions;
 use Illuminate\Container\Container;
 use Illuminate\Http\Response;
 use Illuminate\Routing\Route;
@@ -188,7 +189,8 @@ class Registrar
     {
         if (! config('mcp.client_metadata_documents', false)
             || ! class_exists(Passport::class)
-            || ! property_exists(Passport::class, 'clientResolver')
+            || ! InstalledVersions::isInstalled('laravel/passport')
+            || version_compare((string) InstalledVersions::getVersion('laravel/passport'), '13.15.0', '<')
             || Passport::$clientResolver instanceof Closure) {
             return;
         }

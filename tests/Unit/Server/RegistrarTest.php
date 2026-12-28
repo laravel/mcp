@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Composer\InstalledVersions;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Route;
@@ -30,8 +31,14 @@ function ensureMockClientRepository(): void
     }
 }
 
+function installPassportVersion(string $version): void
+{
+    InstalledVersions::reload(['versions' => ['laravel/passport' => ['version' => $version]]]);
+}
+
 afterEach(function (): void {
     putenv('HTTPS_PROXY');
+    InstalledVersions::reload([]);
 
     if (class_exists(Passport::class)) {
         Passport::useClientModel(Client::class);
@@ -1599,6 +1606,7 @@ it('returns a server error when the stateless client cannot be created', functio
 
 it('registers the client metadata resolver and advertises support', function (): void {
     ensureMockClientRepository();
+    installPassportVersion('13.15.0.0');
     createOauthClientsTable(withScopesColumn: false);
     Route::get('/oauth/authorize')->name('passport.authorizations.authorize');
     Route::post('/oauth/token')->name('passport.token');
@@ -1615,6 +1623,7 @@ it('registers the client metadata resolver and advertises support', function ():
 
 it('does not advertise client metadata documents when they cannot be used', function (Closure $setup): void {
     ensureMockClientRepository();
+    installPassportVersion('13.15.0.0');
     createOauthClientsTable(withScopesColumn: false);
     Route::get('/oauth/authorize')->name('passport.authorizations.authorize');
     Route::post('/oauth/token')->name('passport.token');
@@ -1628,6 +1637,7 @@ it('does not advertise client metadata documents when they cannot be used', func
         ->assertJsonMissingPath('client_id_metadata_document_supported');
 })->with([
     'disabled' => [fn () => config()->set('mcp.client_metadata_documents', false)],
+    'older passport' => [fn () => installPassportVersion('13.14.0.0')],
     'no client uuids' => [fn (): false => Passport::$clientUuids = false],
     'proxy' => [fn (): bool => putenv('HTTPS_PROXY=http://proxy.test:3128')],
     'no grant types column' => [fn () => createOauthClientsTable(withScopesColumn: false, withGrantTypesColumn: false)],
@@ -1642,6 +1652,7 @@ it('does not advertise client metadata documents when they cannot be used', func
 
 it('stops advertising client metadata documents once they are disabled', function (): void {
     ensureMockClientRepository();
+    installPassportVersion('13.15.0.0');
     createOauthClientsTable(withScopesColumn: false);
     Route::get('/oauth/authorize')->name('passport.authorizations.authorize');
     Route::post('/oauth/token')->name('passport.token');
