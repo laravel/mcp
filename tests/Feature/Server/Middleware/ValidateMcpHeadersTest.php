@@ -374,6 +374,42 @@ it('answers a legacy request carrying an invalid UTF-8 protocol version header w
     ]);
 });
 
+it('answers a legacy request whose numeric id overflows to infinity with a 400', function (): void {
+    $response = $this->call('POST', 'test-mcp', server: $this->transformHeadersToServerVars([
+        'Content-Type' => 'application/json',
+        'MCP-Protocol-Version' => '1900-01-01',
+    ]), content: '{"jsonrpc":"2.0","id":1e999,"method":"ping"}');
+
+    $response->assertStatus(400);
+
+    expect($response->json())->toEqual([
+        'jsonrpc' => '2.0',
+        'error' => [
+            'code' => -32022,
+            'message' => 'Unsupported protocol version',
+            'data' => [
+                'supported' => ['2025-11-25', '2025-06-18', '2025-03-26'],
+                'requested' => '1900-01-01',
+            ],
+        ],
+    ]);
+});
+
+it('rejects a request whose header contradicts the body and whose numeric id overflows to infinity', function (): void {
+    $message = callToolMessage();
+
+    $response = $this->call('POST', 'test-mcp', server: $this->transformHeadersToServerVars([
+        ...mcpHeaders($message),
+        'Content-Type' => 'application/json',
+        'Mcp-Name' => 'some-other-tool',
+    ]), content: str_replace('"id":1,', '"id":1e999,', (string) json_encode($message)));
+
+    $response->assertStatus(400);
+
+    expect($response->json())->not->toHaveKey('id')
+        ->and($response->json('error.code'))->toBe(-32020);
+});
+
 it('requires the name header even when the body carries no usable name', function (): void {
     $message = callToolMessage();
     $message['params']['name'] = 123;
