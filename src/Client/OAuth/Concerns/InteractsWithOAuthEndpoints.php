@@ -7,6 +7,7 @@ namespace Laravel\Mcp\Client\OAuth\Concerns;
 use GuzzleHttp\ClientInterface;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
+use Laravel\Mcp\Client\Exceptions\OAuthException;
 
 trait InteractsWithOAuthEndpoints
 {
@@ -36,9 +37,16 @@ trait InteractsWithOAuthEndpoints
             ];
         }
 
-        return ['curl' => [
-            CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
-            CURLOPT_MAXFILESIZE => $this->maxOAuthResponseSize,
-        ]];
+        return [
+            'curl' => [
+                CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+                CURLOPT_MAXFILESIZE => $this->maxOAuthResponseSize,
+            ],
+            'progress' => function (int $downloadTotal, int $downloaded): void {
+                if (max($downloadTotal, $downloaded) > $this->maxOAuthResponseSize) {
+                    throw new OAuthException("The OAuth response exceeded the limit of [{$this->maxOAuthResponseSize}] bytes.");
+                }
+            },
+        ];
     }
 }
