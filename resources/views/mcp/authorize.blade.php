@@ -131,14 +131,18 @@
                     {{ __('This application will be able to:') }}<br/>{{ __('Use available MCP functionality.') }}
                 </p>
 
-                @php($redirectUri = request()->query('redirect_uri', $client->redirect_uris[0] ?? null))
+                @php
+                    $clientId = (string) request()->query('client_id');
+                    $metadataHost = str_starts_with($clientId, 'https://') ? parse_url($clientId, PHP_URL_HOST) : null;
+                    $redirectUri = request()->query('redirect_uri')
+                        ?: (($metadataHost ? app(\Laravel\Passport\ClientRepository::class)->find($clientId) : $client)->redirect_uris[0] ?? null);
+                @endphp
                 @if ($redirectUri)
                 <p class="text-xs text-muted-foreground text-center break-all">
                     {{ __('You will be redirected to :uri', ['uri' => $redirectUri]) }}
                 </p>
                 @endif
 
-                @php($metadataHost = str_starts_with((string) request()->query('client_id'), 'https://') ? parse_url((string) request()->query('client_id'), PHP_URL_HOST) : null)
                 @if ($metadataHost)
                 <p class="text-xs text-muted-foreground text-center break-all">
                     {{ __('Client details provided by :host', ['host' => $metadataHost]) }}
