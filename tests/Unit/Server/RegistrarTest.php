@@ -1636,6 +1636,16 @@ it('registers the client metadata resolver and advertises support', function ():
         ->assertJsonPath('client_id_metadata_document_supported', true);
 });
 
+it('does not register the client metadata resolver when the option is off', function (): void {
+    ensureMockClientRepository();
+    installPassportVersion('13.15.0.0');
+    config()->set('mcp.client_metadata_documents', false);
+
+    (new Registrar)->oauthRoutes();
+
+    expect(Passport::$clientResolver)->toBeNull();
+});
+
 it('does not advertise client metadata documents when they cannot be used', function (Closure $setup): void {
     ensureMockClientRepository();
     installPassportVersion('13.15.0.0');
