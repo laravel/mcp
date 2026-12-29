@@ -164,6 +164,7 @@ it('rejects invalid metadata documents', function (mixed $body): void {
     'invalid redirect uri' => [metadataDocument(['redirect_uris' => ['not a url']])],
     'client secret' => [metadataDocument(['client_secret' => 'secret'])],
     'confidential client' => [metadataDocument(['token_endpoint_auth_method' => 'client_secret_basic'])],
+    'shared secret preferred over none' => [metadataDocument(['token_endpoint_auth_method' => 'client_secret_basic', 'token_endpoint_auth_methods_supported' => ['none', 'client_secret_basic']])],
     'client secret expiry' => [metadataDocument(['client_secret_expires_at' => 0])],
     'shared secret jwt' => [metadataDocument(['token_endpoint_auth_method' => 'client_secret_jwt'])],
     'private key jwt' => [metadataDocument(['token_endpoint_auth_method' => 'private_key_jwt'])],
