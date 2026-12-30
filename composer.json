@@ -35,11 +35,11 @@
     },
     "require-dev": {
         "jasonmccreary/double": "^1.0",
-        "laravel/pint": "^1.20,!=1.32.2",
+        "laravel/pint": "1.33.0",
         "orchestra/testbench": "^10.8|^11.0",
         "pestphp/pest": "^3.8.5|^4.3.2",
-        "phpstan/phpstan": "^2.1.27",
-        "rector/rector": "^2.2.4"
+        "phpstan/phpstan": "2.4.1",
+        "rector/rector": "2.9.7"
     },
     "autoload": {
         "psr-4": {
