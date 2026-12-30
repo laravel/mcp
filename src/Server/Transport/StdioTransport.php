@@ -31,17 +31,26 @@ class StdioTransport implements Transport
     public function run(): void
     {
         $input = $this->inputStream();
+        $message = '';
 
         while (! feof($input)) {
-            if (($line = fgets($input)) === false) {
+            if (($chunk = fgets($input)) === false && ! feof($input)) {
                 usleep(10000);
 
                 continue;
             }
 
-            if (is_callable($this->handler)) {
-                ($this->handler)($line);
+            $message .= $chunk;
+
+            if (! str_ends_with($message, "\n") && ! feof($input)) {
+                continue;
             }
+
+            if ($message !== '' && is_callable($this->handler)) {
+                ($this->handler)($message);
+            }
+
+            $message = '';
         }
     }
 
