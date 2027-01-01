@@ -68,11 +68,13 @@ trait ValidatesClientMetadata
             return true;
         }
 
-        if (in_array('*', config('mcp.redirect_domains', []), true)) {
+        $allowsAll = in_array('*', config('mcp.redirect_domains', []), true);
+
+        if ($allowsAll && parse_url($value, PHP_URL_SCHEME) === 'https') {
             return true;
         }
 
-        if ($this->hasLocalhostDomain() && $this->isLocalhostUrl($value)) {
+        if (($allowsAll || $this->hasLocalhostDomain()) && $this->isLocalhostUrl($value)) {
             return true;
         }
 

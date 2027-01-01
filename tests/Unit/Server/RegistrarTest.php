@@ -860,6 +860,7 @@ it('rejects redirect URIs outside permitted wildcard patterns', function (string
 
     expect(Client::count())->toBe(0);
 })->with([
+    'plain http to a remote host' => ['*', 'http://evil.example/cb'],
     'different path' => [
         'https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-*',
         'https://oauth-redirect.googleusercontent.com/r/another-project',
