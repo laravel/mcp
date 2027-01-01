@@ -147,12 +147,12 @@
                 <p class="text-xs text-muted-foreground text-center break-all">
                     {{ __('Client details provided by :host', ['host' => $metadataHost]) }}
                 </p>
+                @endif
 
-                @if (! in_array(parse_url((string) $redirectUri, PHP_URL_SCHEME), ['http', 'https'], true) || in_array(strtolower((string) parse_url((string) $redirectUri, PHP_URL_HOST)), ['localhost', '127.0.0.1', '[::1]'], true))
+                @if ($redirectUri && (! in_array(parse_url($redirectUri, PHP_URL_SCHEME), ['http', 'https'], true) || in_array(strtolower((string) parse_url($redirectUri, PHP_URL_HOST)), ['localhost', '127.0.0.1', '[::1]'], true)))
                 <p class="text-xs text-center text-amber-600 dark:text-amber-400">
                     {{ __('This application runs on your device. Only continue if you started this request.') }}
                 </p>
-                @endif
                 @endif
 
                 @if ($client->client_uri ?? null)

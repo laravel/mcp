@@ -147,7 +147,7 @@ it('warns when a metadata document client redirects to an uppercase localhost', 
     expect($html)->toContain('This application runs on your device.');
 });
 
-it('does not show metadata document details for other clients', function (): void {
+it('warns when a registered client redirects to localhost', function (): void {
     $this->withoutVite();
 
     $html = renderAuthorize(
@@ -156,7 +156,7 @@ it('does not show metadata document details for other clients', function (): voi
     );
 
     expect($html)->not->toContain('Client details provided by')
-        ->and($html)->not->toContain('This application runs on your device.');
+        ->and($html)->toContain('This application runs on your device.');
 });
 
 it('warns when the request redirects to a custom scheme the client lists beside a remote uri', function (): void {
