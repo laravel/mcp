@@ -2,6 +2,7 @@
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use Laravel\Passport\ClientRepository;
 
 function renderAuthorize(Request $request, array $client = [], array $scopes = []): string
 {
@@ -99,3 +100,109 @@ it('falls back to the starter kit theme for every theme color it uses', function
             ->and($dark[1])->toContain("{$token}:");
     }
 });
+
+it('shows the host providing the client metadata document', function (): void {
+    $this->withoutVite();
+
+    $html = renderAuthorize(
+        Request::create('/oauth/authorize', 'GET', ['client_id' => 'https://client.example.com/metadata.json', 'redirect_uri' => 'https://client.example.com/callback']),
+        ['redirect_uris' => ['https://client.example.com/callback']],
+    );
+
+    expect($html)->toContain('Client details provided by client.example.com')
+        ->and($html)->not->toContain('This application runs on your device.');
+});
+
+it('does not warn when a metadata document client redirects to a remote http host', function (): void {
+    $this->withoutVite();
+
+    $html = renderAuthorize(
+        Request::create('/oauth/authorize', 'GET', ['client_id' => 'https://client.example.com/metadata.json', 'redirect_uri' => 'http://app.example.com/callback']),
+        ['redirect_uris' => ['http://app.example.com/callback']],
+    );
+
+    expect($html)->toContain('Client details provided by client.example.com')
+        ->and($html)->not->toContain('This application runs on your device.');
+});
+
+it('warns when a metadata document client only redirects to localhost', function (): void {
+    $this->withoutVite();
+
+    $html = renderAuthorize(
+        Request::create('/oauth/authorize', 'GET', ['client_id' => 'https://client.example.com/metadata.json', 'redirect_uri' => 'http://localhost:3000/callback']),
+        ['redirect_uris' => ['http://localhost:3000/callback', 'http://127.0.0.1/callback']],
+    );
+
+    expect($html)->toContain('This application runs on your device.');
+});
+
+it('warns when a metadata document client redirects to an uppercase localhost', function (): void {
+    $this->withoutVite();
+
+    $html = renderAuthorize(
+        Request::create('/oauth/authorize', 'GET', ['client_id' => 'https://client.example.com/metadata.json', 'redirect_uri' => 'http://LOCALHOST:3000/callback']),
+        ['redirect_uris' => ['http://LOCALHOST:3000/callback']],
+    );
+
+    expect($html)->toContain('This application runs on your device.');
+});
+
+it('warns when a registered client redirects to localhost', function (): void {
+    $this->withoutVite();
+
+    $html = renderAuthorize(
+        Request::create('/oauth/authorize', 'GET', ['client_id' => 'client-1']),
+        ['redirect_uris' => ['http://localhost:3000/callback']],
+    );
+
+    expect($html)->not->toContain('Client details provided by')
+        ->and($html)->toContain('This application runs on your device.');
+});
+
+it('warns when the request redirects to a custom scheme the client lists beside a remote uri', function (): void {
+    $this->withoutVite();
+    config()->set('mcp.custom_schemes', ['cursor']);
+
+    $html = renderAuthorize(
+        Request::create('/oauth/authorize', 'GET', ['client_id' => 'https://client.example.com/metadata.json', 'redirect_uri' => 'cursor://callback']),
+        ['redirect_uris' => ['https://client.example.com/callback', 'cursor://callback']],
+    );
+
+    expect($html)->toContain('This application runs on your device.');
+});
+
+it('warns when a metadata document client only redirects to a custom scheme', function (): void {
+    $this->withoutVite();
+    config()->set('mcp.custom_schemes', ['cursor']);
+
+    $html = renderAuthorize(
+        Request::create('/oauth/authorize', 'GET', ['client_id' => 'https://client.example.com/metadata.json', 'redirect_uri' => 'cursor://callback']),
+        ['redirect_uris' => ['cursor://callback']],
+    );
+
+    expect($html)->toContain('This application runs on your device.');
+});
+
+it('shows the redirect uri from the current metadata document when the request has none', function (array $query): void {
+    $this->withoutVite();
+
+    app()->instance(ClientRepository::class, new class
+    {
+        public function find(string $id): stdClass
+        {
+            return (object) ['redirect_uris' => $id === 'https://client.example.com/metadata.json' ? ['http://localhost:3000/current'] : []];
+        }
+    });
+
+    $html = renderAuthorize(
+        Request::create('/oauth/authorize', 'GET', ['client_id' => 'https://client.example.com/metadata.json', ...$query]),
+        ['redirect_uris' => ['https://client.example.com/dropped', 'http://localhost:3000/current']],
+    );
+
+    expect($html)->toContain('You will be redirected to http://localhost:3000/current')
+        ->and($html)->toContain('This application runs on your device.')
+        ->and($html)->not->toContain('https://client.example.com/dropped');
+})->with([
+    'missing' => [[]],
+    'empty' => [['redirect_uri' => '']],
+]);

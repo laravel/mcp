@@ -148,6 +148,7 @@ class McpServiceProvider extends ServiceProvider
     {
         $this->app->booted(function (): void {
             Registrar::ensureMcpScope();
+            Registrar::registerClientMetadataResolver();
         });
     }
 }

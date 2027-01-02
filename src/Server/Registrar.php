@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Mcp\Server;
 
 use Closure;
+use Composer\InstalledVersions;
 use Illuminate\Container\Container;
 use Illuminate\Http\Response;
 use Illuminate\Routing\Route;
@@ -12,6 +13,7 @@ use Illuminate\Support\Facades\Route as Router;
 use Illuminate\Support\Traits\Macroable;
 use Laravel\Mcp\Client;
 use Laravel\Mcp\Client\ClientManager;
+use Laravel\Mcp\Client\OAuth\AuthServerDiscovery;
 use Laravel\Mcp\Client\OAuth\OAuthRouteRegistrar;
 use Laravel\Mcp\Client\OAuth\TokenSet;
 use Laravel\Mcp\Server;
@@ -21,9 +23,13 @@ use Laravel\Mcp\Server\Middleware\AddWwwAuthenticateHeader;
 use Laravel\Mcp\Server\Middleware\ReorderJsonAccept;
 use Laravel\Mcp\Server\Middleware\ValidateMcpHeaders;
 use Laravel\Mcp\Server\Middleware\ValidateOrigin;
+use Laravel\Mcp\Server\OAuth\ClientMetadataResolver;
 use Laravel\Mcp\Server\Transport\HttpTransport;
 use Laravel\Mcp\Server\Transport\StdioTransport;
+use Laravel\Passport\ClientRepository;
 use Laravel\Passport\Passport;
+use ReflectionFunction;
+use ReflectionMethod;
 
 class Registrar
 {
@@ -128,6 +134,7 @@ class Registrar
     public function oauthRoutes(string $oauthPrefix = 'oauth', bool $registration = true): void
     {
         static::ensureMcpScope();
+        static::registerClientMetadataResolver();
         $hasExactProtectedResourceRoute = $this->hasGetRoute('.well-known/oauth-protected-resource');
         $hasExactAuthorizationServerRoute = $this->hasGetRoute('.well-known/oauth-authorization-server');
 
@@ -160,7 +167,7 @@ class Registrar
     }
 
     /**
-     * @return array<string, array<int, string>|string>
+     * @return array<string, array<int, string>|string|bool>
      */
     protected static function authorizationServerMetadata(string $oauthPrefix): array
     {
@@ -169,12 +176,55 @@ class Registrar
             'authorization_endpoint' => route('passport.authorizations.authorize'),
             'token_endpoint' => route('passport.token'),
             'registration_endpoint' => Router::has('mcp.oauth.register') ? route('mcp.oauth.register') : null,
+            'client_id_metadata_document_supported' => static::supportsClientMetadataDocuments() ?: null,
             'response_types_supported' => ['code'],
             'code_challenge_methods_supported' => ['S256'],
             'scopes_supported' => [self::OAUTH_SCOPE],
             'grant_types_supported' => ['authorization_code', 'refresh_token'],
             'token_endpoint_auth_methods_supported' => ['none', 'client_secret_basic', 'client_secret_post'],
         ], fn (mixed $value): bool => $value !== null);
+    }
+
+    public static function registerClientMetadataResolver(): void
+    {
+        if (! config('mcp.client_metadata_documents', false)
+            || ! class_exists(Passport::class)
+            || ! InstalledVersions::isInstalled('laravel/passport')
+            || version_compare((string) InstalledVersions::getVersion('laravel/passport'), '13.15.0', '<')
+            || Passport::$clientResolver instanceof Closure) {
+            return;
+        }
+
+        Passport::resolveClientsUsing(Container::getInstance()->make(ClientMetadataResolver::class)(...));
+    }
+
+    protected static function supportsClientMetadataDocuments(): bool
+    {
+        if (! config('mcp.client_metadata_documents', false)
+            || ! class_exists(Passport::class)
+            || ! property_exists(Passport::class, 'clientResolver')
+            || ! Passport::$clientUuids
+            || ! Passport::$clientResolver instanceof Closure) {
+            return false;
+        }
+
+        $resolver = (new ReflectionFunction(Passport::$clientResolver))->getClosureThis();
+
+        return $resolver instanceof ClientMetadataResolver
+            && ! Container::getInstance()->make(AuthServerDiscovery::class)->usesProxy()
+            && ! static::customizesClientLookup()
+            && $resolver->canStoreClients();
+    }
+
+    protected static function customizesClientLookup(): bool
+    {
+        if (! class_exists(ClientRepository::class)) {
+            return true;
+        }
+
+        $clients = Container::getInstance()->make(ClientRepository::class);
+
+        return (new ReflectionMethod($clients, 'find'))->class !== ClientRepository::class;
     }
 
     /**

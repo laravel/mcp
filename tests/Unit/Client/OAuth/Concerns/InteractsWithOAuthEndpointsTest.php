@@ -2,6 +2,7 @@
 
 use GuzzleHttp\ClientInterface;
 use Illuminate\Support\Facades\Http;
+use Laravel\Mcp\Client\Exceptions\OAuthException;
 use Laravel\Mcp\Client\OAuth\AuthServerDiscovery;
 use Laravel\Mcp\Client\OAuth\DynamicClientRegistration;
 
@@ -44,6 +45,22 @@ it('limits registration requests to http and https', function (): void {
 
     expect($options[CURLOPT_PROTOCOLS])->toBe(CURLPROTO_HTTP | CURLPROTO_HTTPS);
 })->skip(ClientInterface::MAJOR_VERSION >= 8, 'Guzzle 8 rejects these cURL options.');
+
+it('aborts responses that outgrow the size limit without announcing their length', function (): void {
+    $progress = null;
+
+    Http::fake(function ($request, array $requestOptions) use (&$progress): void {
+        $progress = $requestOptions['progress'] ?? null;
+    });
+
+    Http::fake(['https://auth.test/register' => Http::response(['client_id' => 'client-1'])]);
+
+    (new DynamicClientRegistration)->register('https://auth.test/register', 'https://app.test/callback');
+
+    $progress(0, 1_048_576, 0, 0);
+
+    expect(fn () => $progress(0, 1_048_577, 0, 0))->toThrow(OAuthException::class);
+})->skip(ClientInterface::MAJOR_VERSION >= 8, 'Guzzle 8 aborts when the callback returns true.');
 
 it('limits requests to http and https with a capped response size on guzzle 8', function (): void {
     $options = null;

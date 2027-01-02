@@ -8,8 +8,8 @@ return [
     |--------------------------------------------------------------------------
     |
     | These domains are the domains that OAuth clients are permitted to use
-    | for redirect URIs. Use "*" to allow all, or use it in a host or path
-    | like "https://*.example.com/*". Others raise validation errors.
+    | for redirect URIs. Use "*" to allow any HTTPS or localhost URL, or in
+    | patterns like "https://*.example.com/*". List HTTP hosts explicitly.
     |
     */
 
@@ -61,6 +61,19 @@ return [
     */
 
     'stateless_clients' => true,
+
+    /*
+    |--------------------------------------------------------------------------
+    | Client ID Metadata Documents
+    |--------------------------------------------------------------------------
+    |
+    | When enabled, an OAuth client may use the HTTPS URL of a metadata document
+    | as its client ID. That document is fetched, validated, and cached, and
+    | the client is only stored after a user approves its first request.
+    |
+    */
+
+    'client_metadata_documents' => false,
 
     /*
     |--------------------------------------------------------------------------

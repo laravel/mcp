@@ -131,10 +131,27 @@
                     {{ __('This application will be able to:') }}<br/>{{ __('Use available MCP functionality.') }}
                 </p>
 
-                @php($redirectUri = request()->query('redirect_uri', $client->redirect_uris[0] ?? null))
+                @php
+                    $clientId = (string) request()->query('client_id');
+                    $metadataHost = str_starts_with($clientId, 'https://') ? parse_url($clientId, PHP_URL_HOST) : null;
+                    $redirectUri = request()->query('redirect_uri')
+                        ?: (($metadataHost ? app(\Laravel\Passport\ClientRepository::class)->find($clientId) : $client)->redirect_uris[0] ?? null);
+                @endphp
                 @if ($redirectUri)
                 <p class="text-xs text-muted-foreground text-center break-all">
                     {{ __('You will be redirected to :uri', ['uri' => $redirectUri]) }}
+                </p>
+                @endif
+
+                @if ($metadataHost)
+                <p class="text-xs text-muted-foreground text-center break-all">
+                    {{ __('Client details provided by :host', ['host' => $metadataHost]) }}
+                </p>
+                @endif
+
+                @if ($redirectUri && (! in_array(parse_url($redirectUri, PHP_URL_SCHEME), ['http', 'https'], true) || in_array(strtolower((string) parse_url($redirectUri, PHP_URL_HOST)), ['localhost', '127.0.0.1', '[::1]'], true)))
+                <p class="text-xs text-center text-amber-600 dark:text-amber-400">
+                    {{ __('This application runs on your device. Only continue if you started this request.') }}
                 </p>
                 @endif
 
