@@ -29,7 +29,7 @@ it('challenges when authentication is sorted ahead of the route middleware', fun
 
     $this->postJson('protected-mcp', [])
         ->assertStatus(401)
-        ->assertHeader('WWW-Authenticate', 'Bearer realm="mcp", resource_metadata="'.url('/.well-known/oauth-protected-resource/protected-mcp').'"');
+        ->assertHeader('WWW-Authenticate', 'Bearer realm="mcp", resource_metadata="'.url('/.well-known/oauth-protected-resource/protected-mcp').'", scope="mcp:use"');
 });
 
 it('challenges when authentication is not part of the middleware priority list', function (): void {
@@ -41,7 +41,7 @@ it('challenges when authentication is not part of the middleware priority list',
 
     $this->postJson('custom-auth-mcp', [])
         ->assertStatus(401)
-        ->assertHeader('WWW-Authenticate', 'Bearer realm="mcp", resource_metadata="'.url('/.well-known/oauth-protected-resource/custom-auth-mcp').'"');
+        ->assertHeader('WWW-Authenticate', 'Bearer realm="mcp", resource_metadata="'.url('/.well-known/oauth-protected-resource/custom-auth-mcp').'", scope="mcp:use"');
 });
 
 it('challenges when authentication is applied through the auth alias', function (): void {
@@ -55,7 +55,7 @@ it('challenges when authentication is applied through the auth alias', function 
 
     $this->postJson('aliased-mcp', [])
         ->assertStatus(401)
-        ->assertHeader('WWW-Authenticate', 'Bearer realm="mcp", resource_metadata="'.url('/.well-known/oauth-protected-resource/aliased-mcp').'"');
+        ->assertHeader('WWW-Authenticate', 'Bearer realm="mcp", resource_metadata="'.url('/.well-known/oauth-protected-resource/aliased-mcp').'", scope="mcp:use"');
 });
 
 it('challenges with the resource metadata url of the resolver', function (): void {
@@ -97,11 +97,11 @@ it('challenges with the host parameters of the route', function (): void {
 
     $this->postJson('http://acme.example.com/tenant-mcp', [])
         ->assertStatus(401)
-        ->assertHeader('WWW-Authenticate', 'Bearer realm="mcp", resource_metadata="http://acme.example.com/.well-known/oauth-protected-resource/tenant-mcp"');
+        ->assertHeader('WWW-Authenticate', 'Bearer realm="mcp", resource_metadata="http://acme.example.com/.well-known/oauth-protected-resource/tenant-mcp", scope="mcp:use"');
 
     $this->postJson('http://globex.example.com/tenant-mcp', [])
         ->assertStatus(401)
-        ->assertHeader('WWW-Authenticate', 'Bearer realm="mcp", resource_metadata="http://globex.example.com/.well-known/oauth-protected-resource/tenant-mcp"');
+        ->assertHeader('WWW-Authenticate', 'Bearer realm="mcp", resource_metadata="http://globex.example.com/.well-known/oauth-protected-resource/tenant-mcp", scope="mcp:use"');
 });
 
 it('does not leak host parameters the metadata route does not declare', function (): void {
@@ -113,7 +113,7 @@ it('does not leak host parameters the metadata route does not declare', function
 
     $this->postJson('http://acme.example.com/tenant-mcp', [])
         ->assertStatus(401)
-        ->assertHeader('WWW-Authenticate', 'Bearer realm="mcp", resource_metadata="http://example.com/.well-known/oauth-protected-resource/tenant-mcp"');
+        ->assertHeader('WWW-Authenticate', 'Bearer realm="mcp", resource_metadata="http://example.com/.well-known/oauth-protected-resource/tenant-mcp", scope="mcp:use"');
 });
 
 it('does not leak host parameters when the metadata route has no domain', function (): void {
@@ -125,7 +125,7 @@ it('does not leak host parameters when the metadata route has no domain', functi
 
     $this->postJson('http://acme.example.com/tenant-mcp', [])
         ->assertStatus(401)
-        ->assertHeader('WWW-Authenticate', 'Bearer realm="mcp", resource_metadata="http://acme.example.com/.well-known/oauth-protected-resource/tenant-mcp"');
+        ->assertHeader('WWW-Authenticate', 'Bearer realm="mcp", resource_metadata="http://acme.example.com/.well-known/oauth-protected-resource/tenant-mcp", scope="mcp:use"');
 });
 
 it('challenges with the host parameters of the metadata route when the mcp route has no domain', function (): void {
@@ -135,7 +135,7 @@ it('challenges with the host parameters of the metadata route when the mcp route
 
     $this->postJson('http://acme.example.com/shared-mcp', [])
         ->assertStatus(401)
-        ->assertHeader('WWW-Authenticate', 'Bearer realm="mcp", resource_metadata="http://acme.example.com/.well-known/oauth-protected-resource/shared-mcp"');
+        ->assertHeader('WWW-Authenticate', 'Bearer realm="mcp", resource_metadata="http://acme.example.com/.well-known/oauth-protected-resource/shared-mcp", scope="mcp:use"');
 });
 
 it('challenges with the host parameters of the metadata route when the routes name them differently', function (): void {
@@ -147,7 +147,7 @@ it('challenges with the host parameters of the metadata route when the routes na
 
     $this->postJson('http://acme.example.com/tenant-mcp', [])
         ->assertStatus(401)
-        ->assertHeader('WWW-Authenticate', 'Bearer realm="mcp", resource_metadata="http://acme.example.com/.well-known/oauth-protected-resource/tenant-mcp"');
+        ->assertHeader('WWW-Authenticate', 'Bearer realm="mcp", resource_metadata="http://acme.example.com/.well-known/oauth-protected-resource/tenant-mcp", scope="mcp:use"');
 });
 
 it('does not challenge on routes that are not mcp servers', function (): void {
