@@ -139,6 +139,21 @@ it('can call a tool over stdio', function (): void {
     expect($output)->toEqual(expectedCallToolResponse());
 });
 
+it('can call a tool with a large argument over stdio', function (): void {
+    $message = callToolMessage();
+    $message['params']['arguments']['name'] = str_repeat('a', 1024 * 1024);
+
+    $process = remote(['mcp:start', 'test-mcp']);
+    $process->setInput(json_encode($message));
+
+    $process->run();
+
+    $messages = parseJsonRpcMessagesFromStdout($process->getOutput());
+
+    expect($messages)->toHaveCount(1)
+        ->and($messages[0]['result']['content'][0]['text'])->toBe('Hello, '.str_repeat('a', 1024 * 1024).'!');
+});
+
 it('can stream a tool response over stdio', function (): void {
     $process = remote(['mcp:start', 'test-mcp']);
     $process->setInput(json_encode(callStreamingToolMessage()));
